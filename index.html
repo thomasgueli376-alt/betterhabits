@@ -756,7 +756,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
               <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <span class="text-xl">💧</span> Water & Hydration
               </h2>
-              <p class="text-xs text-slate-500">Resets daily at midnight. Hit 100% for <strong class="text-sky-600">+15 XP</strong> & <strong class="text-rose-500">+20% Heart</strong>!</p>
+              <p class="text-xs text-slate-500">Rewards scale with your daily water intake, up to <strong class="text-sky-600">+15 XP</strong> & <strong class="text-rose-500">+20% Heart</strong> at your goal.</p>
             </div>
             <button id="btn-edit-water-goal" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-xl border border-slate-200">
               <i class="fa-solid fa-pen"></i> Edit Goal
@@ -1023,7 +1023,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
               <span>🎯</span> Daily Macro Split Targets & Rules
             </h2>
-            <p class="text-xs text-slate-500">Targets are set as % of total calories. Toggle whether you aim to be Over (≥) or Under (≤) each target.</p>
+            <p class="text-xs text-slate-500">Targets are based on each macro’s share of calories: protein and carbs have 4 kcal per gram, fat has 9 kcal per gram. Toggle Over (≥) or Under (≤).</p>
           </div>
           <button onclick="editMacroPercentages()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-xl border border-slate-200 transition">
             <i class="fa-solid fa-pen"></i> Edit Target %
@@ -1937,7 +1937,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         .single();
 
       if (data && data.app_state) {
-        state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, ...data.app_state };
+        state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, waterRewardLedger: null, ...data.app_state };
         if (data.finance_state) {
           state.bankAccounts = data.finance_state.bankAccounts || state.bankAccounts;
           state.budgetBuckets = data.finance_state.budgetBuckets || state.budgetBuckets;
@@ -2030,6 +2030,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       todayWater: 0,
       waterGoalDaysCount: 0,
       lastWaterDate: null,
+      waterRewardLedger: null,
       exerciseGoals: { mins: 45, cals: 400 },
       exerciseBonusClaimedDate: null,
       sleepGoals: { bedtime: '22:30', waketime: '06:30', duration: 8.0 },
@@ -2322,7 +2323,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         chainId: 'water',
         title: 'Hydration Hero',
         emoji: '🌊',
-        getProgress: (s) => (s.todayWater >= s.waterGoal ? 1 : 0) + (s.waterGoalDaysCount || 0),
+        getProgress: (s) => s.waterGoalDaysCount || 0,
         formatVal: (v) => `${v} days`,
         tiers: [
           { id: 'water_1', name: 'First Wave', desc: 'Hit your daily water goal', target: 1, xpReward: 75 },
@@ -3004,6 +3005,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
         state.todayWater = 0;
         state.lastWaterDate = todayStr;
+        state.waterRewardLedger = null;
         state.exerciseBonusClaimedDate = null;
 
         state.todos = state.todos.map(t => {
@@ -3193,15 +3195,17 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       renderBeatyMascotUI();
     }
 
-    function awardXP(amount, reason = "Great Job!") {
+    function awardXP(amount, reason = "Great Job!", showPopup = true) {
       state.xp += amount;
       const nextLevelXP = state.level * 100;
       if (state.xp >= nextLevelXP) {
         state.xp -= nextLevelXP;
         state.level += 1;
         triggerMascotPopup("LEVEL UP! 🎉", `Beaty is so proud! You reached Level ${state.level}!`);
-      } else {
+      } else if (showPopup) {
         triggerMascotPopup(`+${amount} XP Earned! ⚡`, reason);
+      } else {
+        showToast(`+${amount} XP • ${reason}`, 'success');
       }
       evaluateBadges(true);
       saveState();
@@ -4885,23 +4889,78 @@ Return ONLY valid JSON:
     }
 
     // --- WELLNESS: EDITABLE WATER & SLEEP ---
-    function addWater(oz) {
-      const todayStr = new Date().toLocaleDateString();
-      if (state.lastWaterDate !== todayStr) {
+    function waterRewardFor(ounces, goal) {
+      const progress = Math.max(0, Math.min(1, ounces / Math.max(1, goal)));
+      return { xp: Math.round(progress * 15), heart: Math.round(progress * 20) };
+    }
+
+    function waterLedger() {
+      const today = new Date().toLocaleDateString();
+      if (state.lastWaterDate !== today) {
         state.todayWater = 0;
-        state.lastWaterDate = todayStr;
+        state.lastWaterDate = today;
+        state.waterRewardLedger = null;
       }
-      const prev = state.todayWater;
-      state.todayWater += oz;
-      state.lastWaterDate = todayStr;
-      if (prev < state.waterGoal && state.todayWater >= state.waterGoal) {
-        state.waterGoalDaysCount = (state.waterGoalDaysCount || 0) + 1;
-        adjustBeatyHeart(20, "Daily water goal crushed!", 'happy');
-        awardXP(15, "Hydration Goal Reached! Beaty is energized!");
+      if (state.waterRewardLedger?.date !== today) {
+        const initial = waterRewardFor(state.todayWater || 0, state.waterGoal || 64);
+        const reached = state.todayWater >= (state.waterGoal || 64);
+        // Preserve rewards from earlier versions when the first edit is made today.
+        state.waterRewardLedger = {
+          date: today, xp: initial.xp, heart: initial.heart,
+          creditedXP: reached ? 15 : 0,
+          creditedHeart: 0,
+          goalCounted: reached
+        };
+      }
+      return state.waterRewardLedger;
+    }
+
+    function updateWaterTotal(ounces, goal = state.waterGoal || 64) {
+      if (!Number.isFinite(ounces) || ounces < 0 || !Number.isFinite(goal) || goal <= 0) return;
+      const ledger = waterLedger();
+      const reward = waterRewardFor(ounces, goal);
+      const xpDelta = reward.xp - ledger.xp;
+      const heartDelta = reward.heart - ledger.heart;
+      const reached = ounces >= goal;
+      const newlyReached = reached && !ledger.goalCounted;
+
+      state.todayWater = ounces;
+      state.waterGoal = goal;
+      if (reached !== ledger.goalCounted) {
+        state.waterGoalDaysCount = Math.max(0, (state.waterGoalDaysCount || 0) + (reached ? 1 : -1));
+      }
+      ledger.goalCounted = reached;
+      ledger.xp = reward.xp;
+      ledger.heart = reward.heart;
+
+      if (heartDelta > 0) {
+        const before = state.dailyHeartFill || 0;
+        adjustBeatyHeart(heartDelta, newlyReached ? "Daily water goal crushed!" : "Hydrating!", newlyReached ? 'happy' : null);
+        ledger.creditedHeart += Math.max(0, (state.dailyHeartFill || 0) - before);
+      } else if (heartDelta < 0) {
+        const correction = Math.min(-heartDelta, ledger.creditedHeart);
+        if (correction > 0) adjustBeatyHeart(-correction, "Water intake corrected");
+        ledger.creditedHeart -= correction;
+      }
+
+      if (xpDelta > 0) {
+        ledger.creditedXP += xpDelta;
+        awardXP(xpDelta, newlyReached ? "Hydration goal reached!" : "Water logged", newlyReached);
+      } else if (xpDelta < 0) {
+        const correction = Math.min(-xpDelta, ledger.creditedXP);
+        ledger.creditedXP -= correction;
+        if (correction > 0) deductXP(correction);
+        else saveState();
       } else {
-        adjustBeatyHeart(5, "Hydrating!");
         saveState();
       }
+    }
+
+    function addWater(oz) {
+      const amount = Number(oz);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      waterLedger();
+      updateWaterTotal((state.todayWater || 0) + amount);
     }
 
     function addCustomWater() {
@@ -4909,29 +4968,16 @@ Return ONLY valid JSON:
         title: "Add Water",
         desc: "Enter water intake in ounces (oz).",
         fields: [{ label: "Ounces (oz)", type: "number", value: "12" }],
-        onConfirm: ([oz]) => {
-          if (oz && !isNaN(oz)) addWater(parseInt(oz));
-        }
+        onConfirm: ([oz]) => addWater(Number(oz))
       });
     }
 
     function setWaterDirect(glassesCount) {
-      const prev = state.todayWater;
-      state.todayWater = glassesCount * 8;
-      const todayStr = new Date().toLocaleDateString();
-      state.lastWaterDate = todayStr;
-      if (prev < state.waterGoal && state.todayWater >= state.waterGoal) {
-        state.waterGoalDaysCount = (state.waterGoalDaysCount || 0) + 1;
-        adjustBeatyHeart(20, "Daily water goal crushed!", 'happy');
-        awardXP(15, "Hydration Goal Reached!");
-      } else {
-        saveState();
-      }
+      updateWaterTotal(glassesCount * 8);
     }
 
     function resetWaterToday() {
-      state.todayWater = 0;
-      saveState();
+      updateWaterTotal(0);
       showToast("Today's water counter reset to 0 oz.", 'info');
     }
 
@@ -4941,9 +4987,10 @@ Return ONLY valid JSON:
         desc: "Set your daily hydration target in ounces.",
         fields: [{ label: "Daily Water Target (oz)", type: "number", value: state.waterGoal || 64 }],
         onConfirm: ([oz]) => {
-          if (oz && !isNaN(oz)) {
-            state.waterGoal = parseInt(oz);
-            saveState();
+          const goal = Number(oz);
+          if (Number.isFinite(goal) && goal > 0) {
+            waterLedger();
+            updateWaterTotal(state.todayWater || 0, goal);
           }
         }
       });
