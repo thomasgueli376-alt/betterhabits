@@ -994,7 +994,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     <!-- 5. NUTRITION & MACROS TAB -->
     <section id="beaty-chat" class="tab-content space-y-6"><div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><div class="flex items-center gap-3"><div id="talk-beaty-avatar"></div><div><h2 class="text-xl font-black">Talk to Beaty</h2><p class="text-sm text-slate-500">Ask about calories, exercise, or your everyday habits. Answers are estimates.</p></div></div><div id="talk-beaty-messages" aria-live="polite" class="space-y-3 max-h-96 overflow-y-auto p-3 bg-slate-50 rounded-xl"></div><form id="talk-beaty-form" class="flex gap-2"><input id="talk-beaty-input" maxlength="1500" required placeholder="Ask Beaty a question…" class="flex-1 min-w-0 border rounded-xl p-3 text-sm"><button id="talk-beaty-send" class="bg-indigo-600 text-white rounded-xl px-4 font-bold">Send</button></form><button onclick="clearBeatyChat()" class="text-xs font-bold text-indigo-600">New conversation</button></div></section>
     <section id="food" class="tab-content space-y-6">
-      <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Nutrition streak</span><strong id="streak-nutrition">0 days</strong></div><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Weight streak</span><strong id="streak-weight">0 days</strong></div></div>
+      <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Calorie goal streak</span><strong id="streak-nutrition">0 days</strong></div><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Weight streak</span><strong id="streak-weight">0 days</strong></div></div>
+      <p class="text-xs text-slate-500" id="calorie-streak-note">Stay within your calorie goal and lock in your nutrition for today to extend your streak.</p>
       <div id="food-lt-container" class="hidden"></div>
 
       <!-- END OF DAY FINISH EATING CARD -->
@@ -1936,7 +1937,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         .single();
 
       if (data && data.app_state) {
-        state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], ...data.app_state };
+        state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, ...data.app_state };
         if (data.finance_state) {
           state.bankAccounts = data.finance_state.bankAccounts || state.bankAccounts;
           state.budgetBuckets = data.finance_state.budgetBuckets || state.budgetBuckets;
@@ -2024,6 +2025,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         fDir: 'under'
       },
       lastNutritionLockedDate: null,
+      nutritionGoalHistory: {},
       waterGoal: 64,
       todayWater: 0,
       waterGoalDaysCount: 0,
@@ -2131,6 +2133,16 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     function rememberDailyLogs() {
       const day = localDay(new Date(state.lastActiveDate || new Date()));
       if (!day) return;
+      state.nutritionGoalHistory ||= {};
+      // Older archived meals have no recorded target. Use the configured target once.
+      for (const archiveDate of Object.keys(state.foodHistory || {})) {
+        const archiveDay = localDay(new Date(archiveDate));
+        if (archiveDay && !Object.hasOwn(state.nutritionGoalHistory, archiveDay)) {
+          state.nutritionGoalHistory[archiveDay] = dailyCalorieGoal();
+        }
+      }
+      // Keep the target that applied on the day, even if the goal changes later.
+      state.nutritionGoalHistory[day] = dailyCalorieGoal();
       state.noTransactionDays ||= [];
       state.hydrationDays ||= [];
       state.taskDays ||= [];
@@ -2138,6 +2150,26 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         state[key] = state[key].filter(d=>d!==day);
         if(done) state[key].push(day);
       }
+    }
+    function dailyCalorieGoal() {
+      const goal = Number(state.macroGoals?.cals);
+      return Number.isFinite(goal) && goal > 0 ? goal : 2000;
+    }
+    function meetsCalorieGoal(meals, goal) {
+      return Array.isArray(meals) && meals.length > 0 &&
+        meals.reduce((total, meal) => total + (Number(meal.cals) || 0), 0) <= goal;
+    }
+    function calorieGoalStreakDays() {
+      const days = [];
+      for (const [date, meals] of Object.entries(state.foodHistory || {})) {
+        const day = localDay(new Date(date));
+        if (day && meetsCalorieGoal(meals, state.nutritionGoalHistory?.[day] ?? dailyCalorieGoal())) days.push(day);
+      }
+      const today = new Date().toLocaleDateString();
+      if (state.lastNutritionLockedDate === today && meetsCalorieGoal(state.foodLogs, dailyCalorieGoal())) {
+        days.push(localDay());
+      }
+      return days;
     }
     function countHabitStreak(days, today=localDay()) {
       const done = new Set(days.filter(Boolean));
@@ -2161,8 +2193,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     function renderHabitStreaks() {
       const today=localDay();
       const tx = [...(state.expenseLogs||[]), ...(state.incomeLogs||[])].map(logDay);
-      const nutrition = Object.entries(state.foodHistory||{}).filter(([d,logs])=>logs.length).map(([d])=>localDay(new Date(d)));
-      if (state.foodLogs?.length) nutrition.push(localDay(new Date(state.lastActiveDate || new Date())));
+      const nutrition = calorieGoalStreakDays();
       const groups = [
         ['finance', [...tx,...(state.noTransactionDays||[])]], ['nutrition',nutrition],
         ['exercise',(state.workouts||[]).map(logDay)], ['sleep',(state.sleepLogs||[]).map(logDay)],
