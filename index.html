@@ -992,7 +992,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     </section>
 
     <!-- 5. NUTRITION & MACROS TAB -->
-    <section id="beaty-chat" class="tab-content space-y-6"><div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><div class="flex items-center gap-3"><div id="talk-beaty-avatar"></div><div><h2 class="text-xl font-black">Talk to Beaty</h2><p class="text-sm text-slate-500">Ask about calories, exercise, or your everyday habits. Answers are estimates.</p></div></div><div id="talk-beaty-messages" aria-live="polite" class="space-y-3 max-h-96 overflow-y-auto p-3 bg-slate-50 rounded-xl"></div><form id="talk-beaty-form" class="flex gap-2"><input id="talk-beaty-input" maxlength="1500" required placeholder="Ask Beaty a question…" class="flex-1 min-w-0 border rounded-xl p-3 text-sm"><button id="talk-beaty-send" class="bg-indigo-600 text-white rounded-xl px-4 font-bold">Send</button></form><button onclick="clearBeatyChat()" class="text-xs font-bold text-indigo-600">New conversation</button></div></section>
+    <section id="beaty-chat" class="tab-content space-y-6"><div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><div class="flex items-center gap-3"><div id="talk-beaty-avatar"></div><div><h2 class="text-xl font-black">Talk to Beaty</h2><p class="text-sm text-slate-500">Ask about calories, exercise, or your everyday habits. Answers are estimates.</p></div></div><div id="talk-beaty-messages" aria-live="polite" class="space-y-3 max-h-96 overflow-y-auto p-3 bg-slate-50 rounded-xl"></div><div class="flex flex-wrap gap-2"><label class="cursor-pointer bg-indigo-50 text-indigo-700 border rounded-xl px-3 py-2 text-xs font-bold">📷 Take meal photo<input id="beaty-camera" type="file" accept="image/*" capture="environment" class="sr-only"></label><label class="cursor-pointer bg-indigo-50 text-indigo-700 border rounded-xl px-3 py-2 text-xs font-bold">🖼️ Choose photo<input id="beaty-photo" type="file" accept="image/*" class="sr-only"></label></div><div id="beaty-photo-preview" class="hidden flex items-center gap-3"><img id="beaty-photo-thumb" alt="Selected meal" class="w-20 h-20 object-cover rounded-xl"><button type="button" onclick="removeBeatyPhoto()" class="text-xs font-bold text-rose-600">Remove photo</button></div><p id="beaty-photo-status" role="status" class="text-xs text-slate-500"></p><form id="talk-beaty-form" class="flex gap-2"><input id="talk-beaty-input" maxlength="1500" placeholder="Ask Beaty a question…" class="flex-1 min-w-0 border rounded-xl p-3 text-sm"><button id="talk-beaty-send" class="bg-indigo-600 text-white rounded-xl px-4 font-bold">Send</button></form><button onclick="clearBeatyChat()" class="text-xs font-bold text-indigo-600">New conversation</button></div></section>
     <section id="food" class="tab-content space-y-6">
       <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Calorie goal streak</span><strong id="streak-nutrition">0 days</strong></div><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Weight streak</span><strong id="streak-weight">0 days</strong></div></div>
       <p class="text-xs text-slate-500" id="calorie-streak-note">Stay within your calorie goal and lock in your nutrition for today to extend your streak.</p>
@@ -2236,22 +2236,71 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       box.scrollTop=box.scrollHeight;
     }
     function clearBeatyChat() { if(!beatyPending) { beatyConversation=[]; renderBeatyChat(); } }
+    let beatyPhoto = null;
+    let beatyPhotoVersion = 0;
+    function removeBeatyPhoto() {
+      beatyPhotoVersion++;
+      beatyPhoto = null;
+      document.getElementById('beaty-photo-preview').classList.add('hidden');
+      document.getElementById('beaty-photo-thumb').removeAttribute('src');
+      document.getElementById('beaty-photo-status').textContent = '';
+      document.getElementById('beaty-camera').value = '';
+      document.getElementById('beaty-photo').value = '';
+    }
+    async function selectBeatyPhoto(event) {
+      if (beatyPending) return;
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const version = ++beatyPhotoVersion;
+      beatyPhoto = null;
+      document.getElementById('beaty-photo-preview').classList.add('hidden');
+      const status = document.getElementById('beaty-photo-status');
+      status.textContent = 'Preparing photo…';
+      document.getElementById('talk-beaty-send').disabled = true;
+      const url = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const scale = Math.min(1, 1024 / Math.max(img.naturalWidth,img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1,Math.round(img.naturalWidth*scale));
+        canvas.height = Math.max(1,Math.round(img.naturalHeight*scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff'; context.fillRect(0,0,canvas.width,canvas.height);
+        context.drawImage(img,0,0,canvas.width,canvas.height);
+        const encoded = canvas.toDataURL('image/jpeg',0.8);
+        if (encoded.length > 1500000) throw new Error('Photo is too large');
+        if (version !== beatyPhotoVersion) return;
+        beatyPhoto = encoded;
+        document.getElementById('beaty-photo-thumb').src = encoded;
+        document.getElementById('beaty-photo-preview').classList.remove('hidden');
+        status.textContent = 'Photo ready. Add optional details like portion size or ingredients, then Send.';
+      } catch (error) {
+        if (version === beatyPhotoVersion) status.textContent = 'Could not read this photo. Try a JPEG or PNG.';
+      } finally {
+        URL.revokeObjectURL(url);
+        if (version === beatyPhotoVersion) document.getElementById('talk-beaty-send').disabled = false;
+      }
+    }
     async function sendBeatyChat(event) {
       event.preventDefault();
       if(beatyPending) return;
       const input=document.getElementById('talk-beaty-input'), button=document.getElementById('talk-beaty-send');
-      const question=input.value.trim();
-      if(!question) return;
-      beatyConversation.push({role:'You',text:question});
+      const originalText=input.value.trim(), photo=beatyPhoto;
+      if(!originalText && !photo) return;
+      const question=originalText || 'Estimate the calories and macros in this meal.';
+      beatyConversation.push({role:'You',text:(photo?'📷 Meal photo — ':'')+question});
       input.value=''; beatyPending=true; button.disabled=true; renderBeatyChat();
       try {
         const history=JSON.stringify(beatyConversation.slice(-6).map(m=>({role:m.role,text:m.text.slice(0,1500)})));
-        const response=await callGeminiStructuredJSON('You are Beaty, a friendly, playful heart habit coach. Answer nutrition, exercise and habit questions conversationally. Provide approximate calories with assumptions and ranges; ask for missing portions, body weight, intensity or duration as needed. Never log or modify anything. Do not give medical diagnoses or encourage harmful dieting. Output JSON with boolean needsClarification and string reply only.',history);
+        const response=await callGeminiStructuredJSON('You are Beaty, a friendly, playful heart habit coach. Answer nutrition, exercise and habit questions conversationally. Provide approximate calories with assumptions and ranges; ask for missing portions, body weight, intensity or duration as needed. Never log or modify anything. Do not give medical diagnoses or encourage harmful dieting. For meal photos, identify visible foods, estimate portions and calories, include protein, carbs and fat in grams and a total calorie range; ask about uncertain portions, cooking oils, sauces and leftovers. Do not assume the entire plate was eaten. Output JSON with boolean needsClarification and string reply only.',history,photo);
         if(!response) throw new Error('Unable to get an answer. Please try again.');
         beatyConversation.push({role:'Beaty',text:response.reply});
+        if(photo) removeBeatyPhoto();
         beatyPending=false; renderBeatyChat();
       } catch(error) {
-        beatyConversation.pop(); input.value=question; beatyPending=false; renderBeatyChat(error.message);
+        beatyConversation.pop(); input.value=originalText; beatyPending=false; renderBeatyChat(error.message);
       } finally { button.disabled=false; }
     }
 
@@ -3268,6 +3317,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     function setupEventListeners() {
       installBeatyCoach();
       document.getElementById('talk-beaty-form').addEventListener('submit', sendBeatyChat);
+      document.getElementById('beaty-camera').addEventListener('change',selectBeatyPhoto);
+      document.getElementById('beaty-photo').addEventListener('change',selectBeatyPhoto);
       document.getElementById('talk-beaty-avatar').innerHTML = getBeatyAvatarSVG('w-16 h-16', 'happy');
       renderBeatyChat();
       document.getElementById('vacation-date').addEventListener('change', renderHabitStreaks);
@@ -3445,7 +3496,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     // Gemini is called exclusively through our server; no browser API key is needed.
     let lastGeminiError = '';
-    async function callGeminiStructuredJSON(systemInstruction, userPrompt) {
+    async function callGeminiStructuredJSON(systemInstruction, userPrompt, image = null) {
       lastGeminiError = '';
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 17000);
@@ -3454,7 +3505,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({ systemInstruction, userPrompt })
+          body: JSON.stringify({ systemInstruction, userPrompt, ...(image ? {image} : {}) })
         });
         const data = await response.json();
         if (!response.ok) {
