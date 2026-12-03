@@ -6,11 +6,12 @@ export default async function handler(req, res) {
   if (!process.env.GROQ_API_KEY) {
     return res.status(503).json({ error: 'Groq AI is not configured (GROQ_API_KEY missing).' });
   }
-  const { systemInstruction, userPrompt } = req.body || {};
+  const { systemInstruction, userPrompt, image } = req.body || {};
   if (typeof userPrompt !== 'string' || !userPrompt.trim() || userPrompt.length > 12000 ||
       (systemInstruction != null && (typeof systemInstruction !== 'string' || systemInstruction.length > 12000))) {
     return res.status(400).json({ error: 'Invalid AI request.' });
   }
+  if (image != null && (typeof image !== 'string' || image.length > 1500000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image))) return res.status(400).json({error:'Invalid meal image.'});
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
@@ -22,13 +23,13 @@ export default async function handler(req, res) {
         'Authorization': 'Bearer ' + process.env.GROQ_API_KEY
       },
       body: JSON.stringify({
-        model: 'openai/gpt-oss-120b',
+        model: image ? 'qwen/qwen3.8-27b' : 'openai/gpt-oss-120b',
         temperature: 0.2,
         max_completion_tokens: 1800,
         response_format: { type: 'json_object' },
         messages: [
           ...(systemInstruction ? [{ role: 'system', content: systemInstruction }] : []),
-          { role: 'user', content: userPrompt }
+          { role: 'user', content: image ? [{type:'text',text:userPrompt},{type:'image_url',image_url:{url:image}}] : userPrompt }
         ]
       })
     });
