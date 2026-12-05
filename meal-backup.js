@@ -78,12 +78,19 @@
       if (!selectedSpreadsheet || !element('sheet').value) throw new Error('Find and choose a tab first.');
       await request('select', { spreadsheetId: selectedSpreadsheet, sheetId: Number(element('sheet').value) });
     }));
-    element('create').addEventListener('click', () => run(() => request('create')));
+    element('create').addEventListener('click', () => run(async () => {
+      await request('create');
+      return 'New meal backup spreadsheet selected.';
+    }));
     element('create-tab').addEventListener('click', () => run(async () => {
       const id = spreadsheetId();
       await request('create-tab', { spreadsheetId: id });
     }));
-    element('weekly').addEventListener('change', event => run(() => request('weekly', { enabled: event.target.checked })));
+    element('weekly').addEventListener('change', event => run(async () => {
+      const enabled = event.target.checked;
+      await request('weekly', { enabled });
+      return enabled ? 'Weekly meal backup enabled.' : 'Weekly meal backup paused.';
+    }));
     element('now').addEventListener('click', () => run(async () => {
       message('Saving your latest meals…');
       if (!await window.mealBackupPrepare()) throw new Error('Your meals did not save to the cloud. Try again.');
