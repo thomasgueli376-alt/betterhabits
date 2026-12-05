@@ -843,6 +843,34 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     <!-- 4. PERSONAL FINANCE TAB -->
     <section id="finance" class="tab-content space-y-6">
+      <details id="financial-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <summary class="cursor-pointer font-bold text-indigo-700">⚙️ Settings · Financial Data Backup</summary>
+        <div class="space-y-4 mt-4 text-sm">
+          <p class="text-slate-600">Keep a separate copy of your Better Habits income and expenses in your own Google spreadsheet.</p>
+          <p id="finance-backup-status" role="status" class="font-semibold text-slate-700" aria-live="polite">Sign in to configure your backup.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="backup-connect" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Connect Google</button>
+            <button type="button" id="backup-disconnect" class="hidden border border-slate-300 px-4 py-2 rounded-xl font-bold">Disconnect</button>
+          </div>
+          <div id="backup-destination" class="hidden space-y-3 border-t border-slate-200 pt-4">
+            <label for="backup-spreadsheet" class="block font-bold">Choose an existing spreadsheet</label>
+            <input id="backup-spreadsheet" type="text" autocomplete="off" placeholder="Paste a Google Sheets link" class="w-full border border-slate-300 p-2 rounded-xl">
+            <button type="button" id="backup-find-tabs" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Find tabs</button>
+            <select id="backup-sheet" aria-label="Destination tab" class="border border-slate-300 p-2 rounded-xl max-w-full"></select>
+            <button type="button" id="backup-select" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Use this tab</button>
+            <p class="text-xs text-slate-500">Only a tab with the Good Habits archive headings or an empty tab can receive a backup.</p>
+            <div class="border-t border-slate-200 pt-3">
+              <button type="button" id="backup-create" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Create a new spreadsheet instead</button>
+            </div>
+          </div>
+          <div id="backup-controls" class="hidden space-y-3 border-t border-slate-200 pt-4">
+            <p id="backup-selected" class="font-semibold text-slate-700"></p>
+            <label class="flex items-center gap-2 font-semibold"><input id="backup-weekly" type="checkbox" class="w-5 h-5"> Back up every Sunday morning</label>
+            <button type="button" id="backup-now" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Backup Now</button>
+            <p id="backup-last" class="text-xs text-slate-500"></p>
+          </div>
+        </div>
+      </details>
       <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Finance streak</span><strong id="streak-finance">0 days</strong></div></div>
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2"><label for="no-transactions-today" class="flex items-start gap-3 cursor-pointer font-bold text-sm"><input type="checkbox" id="no-transactions-today" onchange="toggleNoTransactions(this.checked)" class="w-5 h-5 mt-0.5 shrink-0"> <span>I logged all my transactions today</span></label><p class="text-xs text-slate-500">Check this off once you’ve logged your income and expenses, or if you had none today. A no-transaction day counts toward your finance streak.</p><p id="no-transactions-status" class="text-xs font-bold text-indigo-600" aria-live="polite"></p></div>
       <div id="finance-lt-container" class="hidden"></div>
@@ -1944,6 +1972,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           state.bankAccounts = data.finance_state.bankAccounts || state.bankAccounts;
           state.budgetBuckets = data.finance_state.budgetBuckets || state.budgetBuckets;
         }
+        if (ensureFinanceBackupIds()) await pushStateToCloud();
         checkDailyMidnightResets();
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
@@ -1952,12 +1981,13 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       }
       window.beatyCloudReadyUser = currentUser?.id;
       window.syncBeatyReminders?.();
+      window.financeBackupRefresh?.();
     }
 
     async function pushStateToCloud() {
       if (!currentUser) return;
       try {
-        await supabaseClient.from('user_data').upsert({
+        const { error } = await supabaseClient.from('user_data').upsert({
           user_id: currentUser.id,
           app_state: state,
           finance_state: {
@@ -1966,8 +1996,11 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           },
           updated_at: new Date().toISOString()
         });
+        if (error) throw error;
+        return true;
       } catch (err) {
         console.error("Auto-sync error:", err);
+        return false;
       }
     }
 
@@ -1978,7 +2011,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       if (isLoggedIn && currentUser) {
         container.innerHTML = `
           <div class="flex items-center gap-2">
-            <span class="text-xs font-bold text-slate-600 hidden md:inline">${currentUser.email}</span>
+            <span class="text-xs font-bold text-slate-600 hidden md:inline">${htmlEscape(currentUser.email)}</span>
             <button onclick="logoutUser()" class="text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 font-bold px-3 py-1.5 rounded-xl border border-slate-200 transition flex items-center gap-1.5 shadow-sm">
               <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Log Out
             </button>
@@ -2133,6 +2166,32 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       saveState();
     }
     function logDay(entry) { return localDay(new Date(Number(entry.id))); }
+    function nextTransactionId() {
+      let id = Date.now();
+      const used = new Set([...(state.incomeLogs || []), ...(state.expenseLogs || [])].map(item => item.id));
+      while (used.has(id)) id++;
+      return id;
+    }
+    function htmlEscape(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    }
+
+    function ensureFinanceBackupIds() {
+      let changed = false;
+      for (const log of [...(state.incomeLogs || []), ...(state.expenseLogs || [])]) {
+        if (!log.backupId) { log.backupId = crypto.randomUUID(); changed = true; }
+        if (!log.backupDate) { log.backupDate = logDay(log) || localDay(); changed = true; }
+        if (!log.backupUpdatedAt) { log.backupUpdatedAt = new Date().toISOString(); changed = true; }
+      }
+      return changed;
+    }
+
+    window.financeBackupPrepare = async () => {
+      if (!currentUser) return false;
+      ensureFinanceBackupIds();
+      localStorage.setItem('good_habits_state', JSON.stringify(state));
+      return pushStateToCloud();
+    };
     function rememberDailyLogs() {
       const day = localDay(new Date(state.lastActiveDate || new Date()));
       if (!day) return;
@@ -2590,7 +2649,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       if (account) account.balance = (account.balance || 0) - item.amount;
 
       const expEntry = {
-        id: Date.now(),
+        id: nextTransactionId(),
         desc: item.desc,
         merchant: item.merchant || '',
         amount: item.amount,
@@ -2721,12 +2780,12 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
               <div class="p-4 bg-slate-50 hover:bg-rose-50/40 rounded-2xl border border-slate-200 flex flex-col justify-between gap-3 transition">
                 <div>
                   <div class="flex items-start justify-between gap-2">
-                    <h4 class="font-extrabold text-sm text-slate-900">${x.desc}</h4>
+                    <h4 class="font-extrabold text-sm text-slate-900">${htmlEscape(x.desc)}</h4>
                     <button onclick="deleteExpenseBankItem('${x.id}')" class="text-slate-400 hover:text-rose-500 text-xs"><i class="fa-solid fa-trash"></i></button>
                   </div>
                   <div class="flex items-center gap-2 mt-1">
                     <span class="text-xs font-black text-rose-600">-$${(x.amount || 0).toFixed(2)}</span>
-                    <span class="text-[10px] font-bold bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-500">${bktLabel}</span>
+                    <span class="text-[10px] font-bold bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-500">${htmlEscape(bktLabel)}</span>
                     <span class="text-[10px] font-bold bg-white px-2 py-0.5 rounded-md border border-slate-200 text-slate-400">${x.useCount || 1}x</span>
                   </div>
                 </div>
@@ -3162,6 +3221,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     function saveState() {
       rememberDailyLogs();
+      ensureFinanceBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
       updateUI();
       evaluateCalorieStatus();
@@ -4648,14 +4708,14 @@ Return ONLY valid JSON:
       const bktId = document.getElementById('inc-bucket-select').value;
       const bkt = state.budgetBuckets.find(b => b.id === bktId);
       const acc = bkt ? state.bankAccounts.find(a => a.id === bkt.accountId) : null;
-      document.getElementById('inc-account-preview').innerHTML = `<option>${acc ? 'Deposits to: ' + acc.name : 'Tied Account...'}</option>`;
+      document.getElementById('inc-account-preview').innerHTML = `<option>${acc ? 'Deposits to: ' + htmlEscape(acc.name) : 'Tied Account...'}</option>`;
     }
 
     function updateExpenseAccountPreview() {
       const bktId = document.getElementById('exp-bucket-select').value;
       const bkt = state.budgetBuckets.find(b => b.id === bktId);
       const acc = bkt ? state.bankAccounts.find(a => a.id === bkt.accountId) : null;
-      document.getElementById('exp-account-preview').innerHTML = `<option>${acc ? 'Deducts: ' + acc.name : 'Deducts From...'}</option>`;
+      document.getElementById('exp-account-preview').innerHTML = `<option>${acc ? 'Deducts: ' + htmlEscape(acc.name) : 'Deducts From...'}</option>`;
     }
 
     function handleIncomeSubmit(e) {
@@ -4677,7 +4737,7 @@ Return ONLY valid JSON:
       const isSavingsOrInvest = bucket.isInvestment || nameLower.includes('saving') || nameLower.includes('invest') || nameLower.includes('retirement');
       const xpEarned = isSavingsOrInvest ? 100 : 50;
 
-      state.incomeLogs.unshift({ id: Date.now(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned', xpEarned });
+      state.incomeLogs.unshift({ id: nextTransactionId(), backupId: crypto.randomUUID(), backupDate: localDay(), backupUpdatedAt: new Date().toISOString(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned', xpEarned });
       document.getElementById('inc-desc').value = '';
       document.getElementById('inc-merchant').value = '';
       document.getElementById('inc-amount').value = '';
@@ -4688,9 +4748,11 @@ Return ONLY valid JSON:
       saveState();
     }
 
-    function deleteIncomeLog(id) {
-      const match = state.incomeLogs.find(i => i.id === id);
+    function deleteIncomeLog(id, backupId) {
+      const match = state.incomeLogs.find(i => backupId ? i.backupId === backupId : i.id === id);
       if (match) {
+        state.financeBackupDeletions ||= [];
+        if (match.backupId) state.financeBackupDeletions.push({ type: 'income', backupId: match.backupId, deletedAt: new Date().toISOString() });
         const bucket = state.budgetBuckets.find(b => b.id === match.bucketId);
         if (bucket) {
           bucket.currentAmount = (bucket.currentAmount || 0) - match.amount;
@@ -4699,7 +4761,7 @@ Return ONLY valid JSON:
         }
         if (match.xpEarned) deductXP(match.xpEarned);
       }
-      state.incomeLogs = state.incomeLogs.filter(i => i.id !== id);
+      state.incomeLogs = state.incomeLogs.filter(i => i !== match);
       saveState();
     }
 
@@ -4718,7 +4780,7 @@ Return ONLY valid JSON:
       bucket.currentAmount = (bucket.currentAmount || 0) - amount;
       if (account) account.balance = (account.balance || 0) - amount;
 
-      const expEntry = { id: Date.now(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned' };
+      const expEntry = { id: nextTransactionId(), backupId: crypto.randomUUID(), backupDate: localDay(), backupUpdatedAt: new Date().toISOString(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned' };
       state.expenseLogs.unshift(expEntry);
       saveToExpenseBank(expEntry);
 
@@ -4733,9 +4795,11 @@ Return ONLY valid JSON:
       showToast(`🧾 Expense saved & added to Expenses Bank`, 'info');
     }
 
-    function deleteExpenseLog(id) {
-      const match = state.expenseLogs.find(e => e.id === id);
+    function deleteExpenseLog(id, backupId) {
+      const match = state.expenseLogs.find(e => backupId ? e.backupId === backupId : e.id === id);
       if (match) {
+        state.financeBackupDeletions ||= [];
+        if (match.backupId) state.financeBackupDeletions.push({ type: 'expense', backupId: match.backupId, deletedAt: new Date().toISOString() });
         const bucket = state.budgetBuckets.find(b => b.id === match.bucketId);
         if (bucket) {
           bucket.currentAmount = (bucket.currentAmount || 0) + match.amount;
@@ -4743,7 +4807,7 @@ Return ONLY valid JSON:
           if (account) account.balance = (account.balance || 0) + match.amount;
         }
       }
-      state.expenseLogs = state.expenseLogs.filter(e => e.id !== id);
+      state.expenseLogs = state.expenseLogs.filter(e => e !== match);
       saveState();
     }
 
@@ -5851,7 +5915,7 @@ Return ONLY valid JSON:
       } else {
         accList.innerHTML = state.bankAccounts.map(acc => `
           <div class="flex justify-between items-center p-3.5 bg-slate-50 hover:bg-slate-100/80 rounded-2xl border border-slate-200 transition">
-            <div><span class="text-sm font-bold text-slate-800">${acc.name}</span><p class="text-[11px] text-slate-400 mt-0.5">Physical Bank Balance</p></div>
+            <div><span class="text-sm font-bold text-slate-800">${htmlEscape(acc.name)}</span><p class="text-[11px] text-slate-400 mt-0.5">Physical Bank Balance</p></div>
             <div class="flex items-center gap-3"><span class="text-base font-extrabold text-slate-900">$${(acc.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><button onclick="editAccountBalance('${acc.id}')" title="Edit Balance" class="text-xs text-slate-400 hover:text-indigo-600 transition"><i class="fa-solid fa-pen"></i></button><button onclick="deleteAccount('${acc.id}')" title="Delete Account" class="text-xs text-slate-400 hover:text-rose-500 transition"><i class="fa-solid fa-trash"></i></button></div>
           </div>
         `).join('');
@@ -5873,11 +5937,11 @@ Return ONLY valid JSON:
               <div class="flex justify-between items-start">
                 <div>
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-bold text-slate-800">${bkt.name}</span>
+                    <span class="text-sm font-bold text-slate-800">${htmlEscape(bkt.name)}</span>
                     <span class="text-[10px] bg-indigo-50 text-indigo-600 font-bold px-2 py-0.5 rounded-md border border-indigo-200">${bkt.pct}%</span>
                     ${bkt.isInvestment ? `<span class="text-[9px] bg-purple-100 text-purple-700 font-extrabold px-1.5 py-0.5 rounded-md border border-purple-200 flex items-center gap-1"><span>📈</span> Invest</span>` : ''}
                   </div>
-                  <p class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1"><i class="fa-solid fa-link text-[9px] text-slate-400"></i> Tied to: <strong class="text-slate-700">${accName}</strong></p>
+                  <p class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1"><i class="fa-solid fa-link text-[9px] text-slate-400"></i> Tied to: <strong class="text-slate-700">${htmlEscape(accName)}</strong></p>
                   <p class="text-[10px] text-slate-400 mt-0.5">$${perCheck.toFixed(2)} / paycheck • $${perMonth.toFixed(2)} / mo</p>
                 </div>
                 <div class="text-right flex flex-col items-end">
@@ -5906,14 +5970,14 @@ Return ONLY valid JSON:
           const tiedAcc = state.bankAccounts.find(a => a.id === b.accountId);
           return `
             <div class="p-3.5 bg-white rounded-2xl border border-purple-100 shadow-sm flex items-center justify-between">
-              <div><span class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><span class="text-purple-500">📈</span> ${b.name}</span><span class="text-[10px] text-slate-400 block mt-0.5">Tied: ${tiedAcc ? tiedAcc.name : 'None'}</span></div>
+              <div><span class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><span class="text-purple-500">📈</span> ${htmlEscape(b.name)}</span><span class="text-[10px] text-slate-400 block mt-0.5">Tied: ${htmlEscape(tiedAcc ? tiedAcc.name : 'None')}</span></div>
               <div class="text-right"><span class="text-sm font-extrabold text-purple-700">$${(b.currentAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="text-[10px] text-slate-400 block">${b.pct}% alloc</span></div>
             </div>
           `;
         }).join('');
       }
 
-      const bktOptions = `<option value="" disabled selected>Select Bucket...</option>` + state.budgetBuckets.map(b => `<option value="${b.id}">${b.name} (${b.pct}%)${b.isInvestment ? ' [Invest 2X XP]' : ''}</option>`).join('');
+      const bktOptions = `<option value="" disabled selected>Select Bucket...</option>` + state.budgetBuckets.map(b => `<option value="${htmlEscape(b.id)}">${htmlEscape(b.name)} (${b.pct}%)${b.isInvestment ? ' [Invest 2X XP]' : ''}</option>`).join('');
       document.getElementById('inc-bucket-select').innerHTML = bktOptions;
       document.getElementById('exp-bucket-select').innerHTML = bktOptions;
       updateIncomeAccountPreview();
@@ -5921,15 +5985,15 @@ Return ONLY valid JSON:
 
       document.getElementById('income-list').innerHTML = renderDatedHistory(state.incomeLogs, i => `
         <li class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-          <div><span class="font-bold text-slate-800">${i.desc}</span><span class="text-emerald-600 font-extrabold ml-2">+$${i.amount.toFixed(2)}</span><span class="text-[10px] bg-emerald-50 text-emerald-600 font-bold px-1.5 py-0.5 rounded ml-2">${i.bucketName || 'Bucket'} (${i.accountName || 'Bank'})</span>${i.xpEarned === 100 ? `<span class="text-[9px] bg-amber-100 text-amber-800 font-bold px-1 py-0.2 rounded ml-1">2X XP</span>` : ''}</div>
-          <button onclick="deleteIncomeLog(${i.id})" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
+          <div><span class="font-bold text-slate-800">${htmlEscape(i.desc)}</span>${i.merchant ? `<span class="text-slate-500 ml-1">· ${htmlEscape(i.merchant)}</span>` : ''}<span class="text-emerald-600 font-extrabold ml-2">+$${i.amount.toFixed(2)}</span><span class="text-[10px] bg-emerald-50 text-emerald-600 font-bold px-1.5 py-0.5 rounded ml-2">${htmlEscape(i.bucketName || 'Bucket')} (${htmlEscape(i.accountName || 'Bank')})</span>${i.xpEarned === 100 ? `<span class="text-[9px] bg-amber-100 text-amber-800 font-bold px-1 py-0.2 rounded ml-1">2X XP</span>` : ''}</div>
+          <button onclick="deleteIncomeLog(${i.id}, '${i.backupId}')" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
         </li>
       `, 'income-list');
 
       document.getElementById('expense-list').innerHTML = renderDatedHistory(state.expenseLogs, e => `
         <li class="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-          <div><span class="font-bold text-slate-800">${e.desc}</span><span class="text-rose-500 font-extrabold ml-2">-$${e.amount.toFixed(2)}</span><span class="text-[10px] bg-rose-50 text-rose-600 font-bold px-1.5 py-0.5 rounded ml-2">${e.bucketName || 'Bucket'} (${e.accountName || 'Bank'})</span></div>
-          <button onclick="deleteExpenseLog(${e.id})" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
+          <div><span class="font-bold text-slate-800">${htmlEscape(e.desc)}</span>${e.merchant ? `<span class="text-slate-500 ml-1">· ${htmlEscape(e.merchant)}</span>` : ''}<span class="text-rose-500 font-extrabold ml-2">-$${e.amount.toFixed(2)}</span><span class="text-[10px] bg-rose-50 text-rose-600 font-bold px-1.5 py-0.5 rounded ml-2">${htmlEscape(e.bucketName || 'Bucket')} (${htmlEscape(e.accountName || 'Bank')})</span></div>
+          <button onclick="deleteExpenseLog(${e.id}, '${e.backupId}')" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
         </li>
       `, 'expense-list');
 
@@ -6088,6 +6152,7 @@ Return ONLY valid JSON:
 
     document.addEventListener('DOMContentLoaded', loadState);
   </script>
+  <script src="/finance-backup.js" defer></script>
   <script src="/notifications.js" defer></script>
 </body>
 </html>
