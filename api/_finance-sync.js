@@ -24,7 +24,7 @@ function classify(type, transaction) {
     if (/\b(casino|slot machine|blackjack|roulette|poker room)\b/i.test(subject)) adjusted = 'Travel';
     else if (/\b(sportsbook|sports bet|sports betting|draftkings|fanduel)\b/i.test(subject)) adjusted = 'Fun';
   }
-  const review = /\b(gambl|bet)\b/i.test(subject) && adjusted === original && kind !== 'Winnings'
+  const review = /\b(gambl\w*|bett?\w*|bet)\b/i.test(subject) && adjusted === original && kind !== 'Winnings'
     ? 'Review gambling category' : '';
   return { original, adjusted, kind, review };
 }
@@ -127,7 +127,9 @@ async function run(userId, config) {
   const updates = [];
   for (const record of results) {
     const found = existing.get(record.id);
-    const values = rowFor(record, found ? text(found.row[9]) : overlap(rows, record), syncedAt);
+    const previousReview = found ? text(found.row[9]) : overlap(rows, record);
+    const historicalReview = previousReview.split('; ').filter(value => value !== 'Review gambling category').join('; ');
+    const values = rowFor(record, historicalReview, syncedAt);
     if (!found) additions.push(values);
     else if (values.some((value, index) => index !== 14 && String(value) !== String(found.row[index] ?? ''))) {
       updates.push({ range: `${a1(sheet.title)}!A${found.index}:Q${found.index}`, values: [values] });

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   accessToken, authenticate, configuration, database, errorResponse,
-  googleCallback, googleRequest, newLease, publicConfiguration, sha256, spreadsheet
+  decrypt, googleCallback, googleRequest, newLease, publicConfiguration, sha256, spreadsheet
 } from './_finance-backup.js';
 import { syncFinancialBackup } from './_finance-sync.js';
 
@@ -47,10 +47,10 @@ export default async function handler(req, res) {
     if (!current?.refresh_token_encrypted) throw new Error('Backup is not connected');
 
     if (action === 'disconnect') {
-      const token = await accessToken(current).catch(() => null);
-      if (token) await fetch('https://oauth2.googleapis.com/revoke', {
+      const refreshToken = decrypt(current.refresh_token_encrypted);
+      await fetch('https://oauth2.googleapis.com/revoke', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token })
+        body: new URLSearchParams({ token: refreshToken })
       }).catch(() => {});
       await database(`financial_backups?user_id=eq.${userId}`, {
         method: 'PATCH', headers: { Prefer: 'return=minimal' },

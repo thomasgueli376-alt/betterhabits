@@ -25,6 +25,7 @@ export default async function handler(req, res) {
     await database('financial_backups?on_conflict=user_id', {
       method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({ user_id: pending.user_id, refresh_token_encrypted: encrypt(token.refresh_token),
+        spreadsheet_id: null, sheet_id: null, sheet_title: null,
         weekly_enabled: false, last_status: 'Connected to Google' })
     });
     destination.search = '?backup=connected';

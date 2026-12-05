@@ -125,6 +125,16 @@ test('retry after a failed append and isolate source IDs for separate accounts',
   assert.equal(data.sheet[2][5], 30);
 });
 
+test('ambiguous betting entries retain a single review flag across repeated syncs', async () => {
+  const data = fixture();
+  data.states.get(firstUser).expenseLogs.push(transaction('expense', 'bet-12345', 'Betting night', 10));
+  await syncFinancialBackup(firstUser, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  assert.equal(data.sheet[1][9], 'Review gambling category');
+  const result = await syncFinancialBackup(firstUser, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+  assert.equal(result.updated, 0);
+  assert.equal(data.sheet[1][9], 'Review gambling category');
+});
+
 test('missing source and unauthorized cron never write to the destination', async () => {
   const data = fixture();
   data.states.delete(firstUser);
