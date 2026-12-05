@@ -41,7 +41,7 @@
   }
 
   async function refresh() {
-    try { update(await request('status')); }
+    try { update(await request('status')); window.mealBackupRefresh?.(); }
     catch (error) { message(error.message); }
   }
 
@@ -72,7 +72,7 @@
       history.replaceState(null, '', location.pathname + location.hash);
       message(result === 'connected' ? 'Google connected. Select a destination to continue.'
         : 'Google authorization did not complete. Try connecting again.');
-      switchTab('finance');
+      switchTab('settings');
     }
     element('backup-connect').addEventListener('click', () => run(async () => {
       const { url } = await request('connect');

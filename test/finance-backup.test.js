@@ -79,6 +79,7 @@ function fixture() {
         }
         return response(id ? [configs.get(id)] : [...configs.values()].filter(row => row.weekly_enabled));
       }
+      if (path === 'meal_backups') return response(method === 'PATCH' ? null : [], method === 'PATCH' ? 204 : 200);
       if (path === 'user_data') {
         const id = url.searchParams.get('user_id')?.slice(3);
         return response([{ app_state: states.get(id) }]);

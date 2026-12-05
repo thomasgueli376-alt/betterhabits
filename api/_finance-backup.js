@@ -147,7 +147,7 @@ export function newLease() { return randomUUID(); }
 
 export function errorResponse(res, error) {
   const message = error instanceof Error ? error.message : 'Backup request failed';
-  const safe = /^(Invalid |Google Sheets request failed|Google authorization failed|Backup is|Backup destination|Missing |No transaction|Database request failed|Concurrent |.*not configured)/.test(message)
+  const safe = /^(Invalid |Google Sheets request failed|Google authorization failed|Google backup is|Backup is|Backup destination|Meal Archive|Meal backup|Meal destination|Missing |No transaction|No meal|Database request failed|Concurrent |.*not configured)/.test(message)
     ? message : 'Backup request failed';
   return res.status(400).json({ error: safe });
 }

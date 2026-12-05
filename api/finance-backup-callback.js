@@ -4,7 +4,7 @@ import {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  const destination = new URL('/?backup=error#finance', googleCallback());
+  const destination = new URL('/?backup=error#settings', googleCallback());
   try {
     if (req.method !== 'GET' || !req.query?.state) throw new Error('Missing OAuth state');
     const rows = await database(`financial_backup_oauth_states?state_hash=eq.${encodeURIComponent(sha256(req.query.state))}&select=*`, {
@@ -27,6 +27,10 @@ export default async function handler(req, res) {
       body: JSON.stringify({ user_id: pending.user_id, refresh_token_encrypted: encrypt(token.refresh_token),
         spreadsheet_id: null, sheet_id: null, sheet_title: null,
         weekly_enabled: false, last_status: 'Connected to Google' })
+    });
+    await database(`meal_backups?user_id=eq.${pending.user_id}`, {
+      method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ weekly_enabled: false, last_status: 'Reconnect meal backup to Google' })
     });
     destination.search = '?backup=connected';
   } catch {

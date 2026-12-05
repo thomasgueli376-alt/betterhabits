@@ -57,6 +57,10 @@ export default async function handler(req, res) {
         body: JSON.stringify({ refresh_token_encrypted: null, spreadsheet_id: null,
           sheet_id: null, sheet_title: null, weekly_enabled: false, last_status: 'Disconnected' })
       });
+      await database(`meal_backups?user_id=eq.${userId}`, {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ weekly_enabled: false, last_status: 'Google disconnected' })
+      });
       return res.json({ connected: false });
     }
 

@@ -477,9 +477,6 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           <span class="text-base" aria-hidden="true">✈️</span> Travel
         </button>
         <button id="btn-beaty-chat" class="nav-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 transition whitespace-nowrap"><span class="text-base" aria-hidden="true">❤️</span> Talk to Beaty</button>
-        <button id="btn-badges" class="nav-btn flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 hover:text-slate-900 transition">
-          <span class="text-base" aria-hidden="true">🏆</span> Badges
-        </button>
       </nav>
 
       <!-- Right Header Actions -->
@@ -492,6 +489,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         <button onclick="openTourAgain()" title="First-Time Guide" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-2 rounded-xl border border-slate-200 transition flex items-center gap-1.5">
           <i class="fa-solid fa-circle-question text-indigo-600"></i> Guide
         </button>
+        <button id="btn-settings" type="button" title="Settings" aria-label="Settings" class="flex items-center gap-1.5"><i class="fa-solid fa-gear"></i> Settings</button>
+        <button id="btn-badges" type="button" title="Badges" aria-label="Badges" class="flex items-center gap-1.5"><span aria-hidden="true">🏆</span> Badges</button>
         <button id="btn-open-modal" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-600 font-bold px-3 py-2 rounded-xl border border-indigo-200 transition flex items-center gap-1.5">
           <i class="fa-solid fa-plus"></i> Add Tab
         </button>
@@ -515,6 +514,62 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
   <!-- Main Content Container -->
   <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full space-y-6">
+
+    <section id="settings" class="tab-content space-y-6">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5"><h1 class="text-2xl font-extrabold">Settings</h1><p class="text-sm text-slate-500 mt-1">Your streak protection and Google Sheets backups.</p></div>
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><div class="space-y-3"><h2 class="font-bold text-lg">Streak protection</h2><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="holiday-protection" onchange="changeProtection('holiday',this.checked)"> Protect U.S. federal holidays (actual and observed)</label><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="vacation-protection" onchange="changeProtection('vacation',this.checked)"> Enable vacation days</label><p class="text-xs text-slate-500">Protection preserves streaks without adding a day. Settings apply from today forward; past protected days remain protected.</p><div class="flex flex-wrap gap-2 items-center"><input type="date" id="vacation-date" class="border rounded-lg p-2 text-sm"><button onclick="addVacationDay()" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-sm font-bold">Protect date</button><span id="vacation-remaining" class="text-xs font-bold"></span></div><div id="vacation-list" class="flex flex-wrap gap-2"></div><div id="protection-status" class="text-xs text-indigo-600 font-bold"></div></div></div>
+      <details id="financial-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <summary class="cursor-pointer font-bold text-indigo-700">Finance backup</summary>
+        <div class="space-y-4 mt-4 text-sm">
+          <p class="text-slate-600">Keep a separate copy of your Better Habits income and expenses in your own Google spreadsheet.</p>
+          <p id="finance-backup-status" role="status" class="font-semibold text-slate-700" aria-live="polite">Sign in to configure your backup.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="backup-connect" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Connect Google</button>
+            <button type="button" id="backup-disconnect" class="hidden border border-slate-300 px-4 py-2 rounded-xl font-bold">Disconnect</button>
+          </div>
+          <div id="backup-destination" class="hidden space-y-3 border-t border-slate-200 pt-4">
+            <label for="backup-spreadsheet" class="block font-bold">Choose an existing spreadsheet</label>
+            <input id="backup-spreadsheet" type="text" autocomplete="off" placeholder="Paste a Google Sheets link" class="w-full border border-slate-300 p-2 rounded-xl">
+            <button type="button" id="backup-find-tabs" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Find tabs</button>
+            <select id="backup-sheet" aria-label="Destination tab" class="border border-slate-300 p-2 rounded-xl max-w-full"></select>
+            <button type="button" id="backup-select" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Use this tab</button>
+            <p class="text-xs text-slate-500">Only a tab with the Good Habits archive headings or an empty tab can receive a backup.</p>
+            <div class="border-t border-slate-200 pt-3">
+              <button type="button" id="backup-create" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Create a new spreadsheet instead</button>
+            </div>
+          </div>
+          <div id="backup-controls" class="hidden space-y-3 border-t border-slate-200 pt-4">
+            <p id="backup-selected" class="font-semibold text-slate-700"></p>
+            <label class="flex items-center gap-2 font-semibold"><input id="backup-weekly" type="checkbox" class="w-5 h-5"> Back up every Sunday morning</label>
+            <button type="button" id="backup-now" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Backup Now</button>
+            <p id="backup-last" class="text-xs text-slate-500"></p>
+          </div>
+        </div>
+      </details>
+      <details id="meal-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <summary class="cursor-pointer font-bold text-indigo-700">Meal backup</summary>
+        <div class="space-y-4 mt-4 text-sm">
+          <p>Save logged meals, calories, and macros to a Google spreadsheet. Uses the Google connection above.</p>
+          <p id="meal-backup-status" role="status" aria-live="polite" class="font-semibold text-slate-700"></p>
+          <div class="space-y-3 border-t border-slate-200 pt-4">
+            <label for="meal-backup-spreadsheet" class="block font-bold">Choose an existing spreadsheet</label>
+            <input id="meal-backup-spreadsheet" type="text" autocomplete="off" placeholder="Paste a Google Sheets link" class="w-full border border-slate-300 p-2 rounded-xl">
+            <button type="button" id="meal-backup-find-tabs" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Find tabs</button>
+            <select id="meal-backup-sheet" aria-label="Meal destination tab" class="border border-slate-300 p-2 rounded-xl max-w-full"></select>
+            <button type="button" id="meal-backup-select" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Use this tab</button>
+            <p class="text-xs text-slate-500">Choose an empty tab or one previously used for Good Habits meals.</p>
+            <button type="button" id="meal-backup-create-tab" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Create Meal Archive tab here</button>
+            <button type="button" id="meal-backup-create" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Create a new spreadsheet instead</button>
+          </div>
+          <div id="meal-backup-controls" class="hidden space-y-3 border-t border-slate-200 pt-4">
+            <p id="meal-backup-selected" class="font-semibold text-slate-700"></p>
+            <label class="flex items-center gap-2 font-semibold"><input id="meal-backup-weekly" type="checkbox" class="w-5 h-5"> Back up every Sunday morning</label>
+            <button type="button" id="meal-backup-now" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Backup meals now</button>
+            <p id="meal-backup-last" class="text-xs text-slate-500"></p>
+          </div>
+        </div>
+      </details>
+    </section>
 
     <!-- 1. OVERVIEW DASHBOARD TAB -->
     <section id="dashboard" class="tab-content active space-y-6">
@@ -556,7 +611,6 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     </div>
 
 
-      <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><details><summary class="font-bold cursor-pointer text-indigo-600">Streak protection settings</summary><div class="space-y-3 mt-3"><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="holiday-protection" onchange="changeProtection('holiday',this.checked)"> Protect U.S. federal holidays (actual and observed)</label><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="vacation-protection" onchange="changeProtection('vacation',this.checked)"> Enable vacation days</label><p class="text-xs text-slate-500">Protection preserves streaks without adding a day. Settings apply from today forward; past protected days remain protected.</p><div class="flex flex-wrap gap-2 items-center"><input type="date" id="vacation-date" class="border rounded-lg p-2 text-sm"><button onclick="addVacationDay()" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-sm font-bold">Protect date</button><span id="vacation-remaining" class="text-xs font-bold"></span></div><div id="vacation-list" class="flex flex-wrap gap-2"></div><div id="protection-status" class="text-xs text-indigo-600 font-bold"></div></div></details></div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div class="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
@@ -609,6 +663,40 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           <div class="p-3 bg-sky-50 rounded-2xl text-sky-600 border border-sky-100">
             <span class="text-xl">🏃</span>
           </div>
+        </div>
+      </div>
+
+      <!-- 14-Day Weight Trend Chart -->
+      <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
+        <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span>📈</span> 14-Day Weight Trend
+            </h2>
+            <p class="text-xs text-slate-500">Track body weight fluctuations over time.</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <form id="form-log-weight" class="flex items-center gap-2">
+              <input type="number" step="0.1" id="weight-input" placeholder="Weight (lbs)" required class="w-28 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
+              <select id="weight-goal-type" class="bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-indigo-500">
+                <option value="loss">Goal: Weight Loss</option>
+                <option value="gain">Goal: Weight Gain</option>
+              </select>
+              <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 font-bold px-3 py-1.5 rounded-xl text-white text-xs transition shadow-sm">
+                Log Weight (+20 XP)
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="relative w-full h-64">
+          <canvas id="weightCalorieChart"></canvas>
+        </div>
+
+        <div class="mt-4 border-t border-slate-100 pt-3">
+          <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Weight History</h4>
+          <ul id="weight-history-list" class="space-y-2"></ul>
         </div>
       </div>
 
@@ -843,36 +931,72 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     <!-- 4. PERSONAL FINANCE TAB -->
     <section id="finance" class="tab-content space-y-6">
-      <details id="financial-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-        <summary class="cursor-pointer font-bold text-indigo-700">⚙️ Settings · Financial Data Backup</summary>
-        <div class="space-y-4 mt-4 text-sm">
-          <p class="text-slate-600">Keep a separate copy of your Better Habits income and expenses in your own Google spreadsheet.</p>
-          <p id="finance-backup-status" role="status" class="font-semibold text-slate-700" aria-live="polite">Sign in to configure your backup.</p>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" id="backup-connect" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Connect Google</button>
-            <button type="button" id="backup-disconnect" class="hidden border border-slate-300 px-4 py-2 rounded-xl font-bold">Disconnect</button>
-          </div>
-          <div id="backup-destination" class="hidden space-y-3 border-t border-slate-200 pt-4">
-            <label for="backup-spreadsheet" class="block font-bold">Choose an existing spreadsheet</label>
-            <input id="backup-spreadsheet" type="text" autocomplete="off" placeholder="Paste a Google Sheets link" class="w-full border border-slate-300 p-2 rounded-xl">
-            <button type="button" id="backup-find-tabs" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Find tabs</button>
-            <select id="backup-sheet" aria-label="Destination tab" class="border border-slate-300 p-2 rounded-xl max-w-full"></select>
-            <button type="button" id="backup-select" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">Use this tab</button>
-            <p class="text-xs text-slate-500">Only a tab with the Good Habits archive headings or an empty tab can receive a backup.</p>
-            <div class="border-t border-slate-200 pt-3">
-              <button type="button" id="backup-create" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Create a new spreadsheet instead</button>
-            </div>
-          </div>
-          <div id="backup-controls" class="hidden space-y-3 border-t border-slate-200 pt-4">
-            <p id="backup-selected" class="font-semibold text-slate-700"></p>
-            <label class="flex items-center gap-2 font-semibold"><input id="backup-weekly" type="checkbox" class="w-5 h-5"> Back up every Sunday morning</label>
-            <button type="button" id="backup-now" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Backup Now</button>
-            <p id="backup-last" class="text-xs text-slate-500"></p>
-          </div>
-        </div>
-      </details>
       <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Finance streak</span><strong id="streak-finance">0 days</strong></div></div>
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2"><label for="no-transactions-today" class="flex items-start gap-3 cursor-pointer font-bold text-sm"><input type="checkbox" id="no-transactions-today" onchange="toggleNoTransactions(this.checked)" class="w-5 h-5 mt-0.5 shrink-0"> <span>I logged all my transactions today</span></label><p class="text-xs text-slate-500">Check this off once you’ve logged your income and expenses, or if you had none today. A no-transaction day counts toward your finance streak.</p><p id="no-transactions-status" class="text-xs font-bold text-indigo-600" aria-live="polite"></p></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold flex items-center gap-2 text-emerald-600">
+              <span>💵</span> Log Inflow / Deposit
+            </h3>
+            <span class="text-[11px] font-extrabold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg">
+              ✨ Savings & Invest = 2X XP & ❤️ +25%
+            </span>
+          </div>
+          <form id="form-income" class="space-y-3">
+            <input type="text" id="inc-desc" placeholder="Description (e.g. Paycheck, IRA deposit, Side gig)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
+            <input type="text" id="inc-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input type="number" step="0.01" id="inc-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
+              <select id="inc-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-emerald-500">
+                <option value="" disabled selected>Deposit to Bucket...</option>
+              </select>
+              <select id="inc-account-preview" disabled class="bg-slate-100 border border-slate-200 px-3 py-2 rounded-xl text-slate-500 text-xs font-medium">
+                <option value="">Tied Account...</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 font-bold px-4 py-2.5 rounded-xl text-white transition shadow-sm text-sm flex items-center justify-center gap-2">
+              <span>Log Inflow / Deposit</span>
+            </button>
+          </form>
+          <div class="mt-4 border-t border-slate-100 pt-3">
+            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Income Logs</h4>
+            <ul id="income-list" class="space-y-2"></ul>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold flex items-center gap-2 text-rose-500">
+              <span>🧾</span> Log Expense
+            </h3>
+            <button onclick="switchTab('bank-expenses')" class="text-[11px] font-bold text-indigo-600 hover:underline">
+              Open Expenses Bank →
+            </button>
+          </div>
+
+          <form id="form-expense" class="space-y-3">
+            <input type="text" id="exp-desc" placeholder="Expense description (e.g. Groceries, Rent, Uber)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
+            <input type="text" id="exp-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input type="number" step="0.01" id="exp-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
+              <select id="exp-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-rose-500">
+                <option value="" disabled selected>Select Bucket...</option>
+              </select>
+              <select id="exp-account-preview" disabled class="bg-slate-100 border border-slate-200 px-3 py-2 rounded-xl text-slate-500 text-xs font-medium">
+                <option value="">Deducts From...</option>
+              </select>
+            </div>
+            <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 font-bold px-4 py-2.5 rounded-xl text-white transition shadow-sm text-sm">
+              Subtract Expense
+            </button>
+          </form>
+          <div class="mt-4 border-t border-slate-100 pt-3">
+            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Expense Logs</h4>
+            <ul id="expense-list" class="space-y-2"></ul>
+          </div>
+        </div>
+      </div>
       <div id="finance-lt-container" class="hidden"></div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -955,70 +1079,6 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="investment-buckets-grid"></div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold flex items-center gap-2 text-emerald-600">
-              <span>💵</span> Log Inflow / Deposit
-            </h3>
-            <span class="text-[11px] font-extrabold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg">
-              ✨ Savings & Invest = 2X XP & ❤️ +25%
-            </span>
-          </div>
-          <form id="form-income" class="space-y-3">
-            <input type="text" id="inc-desc" placeholder="Description (e.g. Paycheck, IRA deposit, Side gig)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
-            <input type="text" id="inc-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input type="number" step="0.01" id="inc-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
-              <select id="inc-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-emerald-500">
-                <option value="" disabled selected>Deposit to Bucket...</option>
-              </select>
-              <select id="inc-account-preview" disabled class="bg-slate-100 border border-slate-200 px-3 py-2 rounded-xl text-slate-500 text-xs font-medium">
-                <option value="">Tied Account...</option>
-              </select>
-            </div>
-            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 font-bold px-4 py-2.5 rounded-xl text-white transition shadow-sm text-sm flex items-center justify-center gap-2">
-              <span>Log Inflow / Deposit</span>
-            </button>
-          </form>
-          <div class="mt-4 border-t border-slate-100 pt-3">
-            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Income Logs</h4>
-            <ul id="income-list" class="space-y-2"></ul>
-          </div>
-        </div>
-
-        <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold flex items-center gap-2 text-rose-500">
-              <span>🧾</span> Log Expense
-            </h3>
-            <button onclick="switchTab('bank-expenses')" class="text-[11px] font-bold text-indigo-600 hover:underline">
-              Open Expenses Bank →
-            </button>
-          </div>
-          
-          <form id="form-expense" class="space-y-3">
-            <input type="text" id="exp-desc" placeholder="Expense description (e.g. Groceries, Rent, Uber)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
-            <input type="text" id="exp-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input type="number" step="0.01" id="exp-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
-              <select id="exp-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-rose-500">
-                <option value="" disabled selected>Select Bucket...</option>
-              </select>
-              <select id="exp-account-preview" disabled class="bg-slate-100 border border-slate-200 px-3 py-2 rounded-xl text-slate-500 text-xs font-medium">
-                <option value="">Deducts From...</option>
-              </select>
-            </div>
-            <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 font-bold px-4 py-2.5 rounded-xl text-white transition shadow-sm text-sm">
-              Subtract Expense
-            </button>
-          </form>
-          <div class="mt-4 border-t border-slate-100 pt-3">
-            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Expense Logs</h4>
-            <ul id="expense-list" class="space-y-2"></ul>
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- 5. NUTRITION & MACROS TAB -->
@@ -1136,40 +1196,6 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             </div>
           </div>
 
-        </div>
-      </div>
-
-      <!-- 14-Day Weight Trend Chart -->
-      <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
-        <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
-          <div>
-            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <span>📈</span> 14-Day Weight Trend
-            </h2>
-            <p class="text-xs text-slate-500">Track body weight fluctuations over time.</p>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <form id="form-log-weight" class="flex items-center gap-2">
-              <input type="number" step="0.1" id="weight-input" placeholder="Weight (lbs)" required class="w-28 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
-              <select id="weight-goal-type" class="bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-indigo-500">
-                <option value="loss">Goal: Weight Loss</option>
-                <option value="gain">Goal: Weight Gain</option>
-              </select>
-              <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 font-bold px-3 py-1.5 rounded-xl text-white text-xs transition shadow-sm">
-                Log Weight (+20 XP)
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <div class="relative w-full h-64">
-          <canvas id="weightCalorieChart"></canvas>
-        </div>
-
-        <div class="mt-4 border-t border-slate-100 pt-3">
-          <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Weight History</h4>
-          <ul id="weight-history-list" class="space-y-2"></ul>
         </div>
       </div>
 
@@ -1978,7 +2004,9 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           state.bankAccounts = data.finance_state.bankAccounts || state.bankAccounts;
           state.budgetBuckets = data.finance_state.budgetBuckets || state.budgetBuckets;
         }
-        if (ensureFinanceBackupIds()) await pushStateToCloud();
+        const financeIdsAdded = ensureFinanceBackupIds();
+        const mealIdsAdded = ensureMealBackupIds();
+        if (financeIdsAdded || mealIdsAdded) await pushStateToCloud();
         checkDailyMidnightResets();
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
@@ -1988,6 +2016,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       window.beatyCloudReadyUser = currentUser?.id;
       window.syncBeatyReminders?.();
       window.financeBackupRefresh?.();
+      window.mealBackupRefresh?.();
     }
 
     async function pushStateToCloud() {
@@ -2085,6 +2114,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       longTermGoals: [],
       foodLogs: [],
       foodHistory: {},
+      mealBackupDeletions: [],
       workouts: [],
       screenTime: [],
       travelBuckets: [
@@ -2192,9 +2222,33 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       return changed;
     }
 
+    function ensureMealBackupIds() {
+      let changed = false;
+      const entries = [...(state.foodLogs || []), ...Object.values(state.foodHistory || {}).flat()];
+      const ids = new Set();
+      for (const meal of entries) {
+        if (!meal.backupId || ids.has(meal.backupId)) {
+          meal.backupId = crypto.randomUUID();
+          changed = true;
+        }
+        ids.add(meal.backupId);
+        if (!meal.backupUpdatedAt) {
+          meal.backupUpdatedAt = new Date().toISOString();
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
     window.financeBackupPrepare = async () => {
       if (!currentUser) return false;
       ensureFinanceBackupIds();
+      localStorage.setItem('good_habits_state', JSON.stringify(state));
+      return pushStateToCloud();
+    };
+    window.mealBackupPrepare = async () => {
+      if (!currentUser) return false;
+      ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
       return pushStateToCloud();
     };
@@ -3228,6 +3282,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     function saveState() {
       rememberDailyLogs();
       ensureFinanceBackupIds();
+      ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
       updateUI();
       evaluateCalorieStatus();
@@ -3396,7 +3451,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       document.getElementById('header-mascot-trigger').addEventListener('click', pokeBeaty);
       document.getElementById('btn-close-mascot').addEventListener('click', () => document.getElementById('mascot-popup').classList.add('hidden'));
 
-      ['dashboard', 'todo', 'wellness', 'finance', 'food', 'exercise', 'screentime', 'travel', 'badges', 'beaty-chat'].forEach(tab => {
+      ['dashboard', 'todo', 'wellness', 'finance', 'food', 'exercise', 'screentime', 'travel', 'settings', 'badges', 'beaty-chat'].forEach(tab => {
         const btn = document.getElementById(`btn-${tab}`);
         if (btn) btn.addEventListener('click', () => switchTab(tab));
       });
@@ -4926,6 +4981,11 @@ Return ONLY valid JSON:
     }
 
     function deleteFoodLog(id) {
+      const meal = state.foodLogs.find(item => item.id === id);
+      if (meal?.backupId) {
+        state.mealBackupDeletions ||= [];
+        state.mealBackupDeletions.push({ backupId: meal.backupId, deletedAt: new Date().toISOString() });
+      }
       state.foodLogs = state.foodLogs.filter(f => f.id !== id);
       saveState();
     }
@@ -6159,6 +6219,7 @@ Return ONLY valid JSON:
     document.addEventListener('DOMContentLoaded', loadState);
   </script>
   <script src="/finance-backup.js" defer></script>
+  <script src="/meal-backup.js" defer></script>
   <script src="/notifications.js" defer></script>
 </body>
 </html>
