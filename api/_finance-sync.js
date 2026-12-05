@@ -55,10 +55,13 @@ function records(appState, userId) {
 function overlap(rows, record) {
   const amount = record.type === 'expense' ? -Number(record.item.amount) : Number(record.item.amount);
   const hits = [];
+  const month = record.day === 'Undated' ? '' : new Date(`${record.day}T12:00:00Z`)
+    .toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   for (let index = 1; index < rows.length; index++) {
     const cells = rows[index];
     if (cells[16] === 'Good Habits' || Number(cells[5]) !== amount) continue;
-    if (record.day !== 'Undated' && cells[0] !== record.day) continue;
+    const period = text(cells[0]);
+    if (record.day !== 'Undated' && period && period !== 'Undated' && period !== record.day && period !== month) continue;
     if (normalized(cells[4]) === normalized(record.item.desc) ||
         (record.item.merchant && normalized(cells[10]) === normalized(record.item.merchant))) hits.push(index + 1);
   }

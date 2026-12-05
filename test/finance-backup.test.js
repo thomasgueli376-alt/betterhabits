@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { HEADERS, encrypt } from '../api/_finance-backup.js';
 import { syncFinancialBackup } from '../api/_finance-sync.js';
+import backupHandler from '../api/finance-backup.js';
+import callbackHandler from '../api/finance-backup-callback.js';
 import weeklyHandler from '../api/finance-backup-weekly.js';
 
 const firstUser = '11111111-1111-4111-8111-111111111111';
@@ -10,9 +12,11 @@ const secondUser = '22222222-2222-4222-8222-222222222222';
 process.env.FINANCE_BACKUP_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.SUPABASE_URL = 'https://example.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role';
+process.env.SUPABASE_ANON_KEY = 'test-anon';
 process.env.GOOGLE_BACKUP_CLIENT_ID = 'test-client';
 process.env.GOOGLE_BACKUP_CLIENT_SECRET = 'test-secret';
 process.env.CRON_SECRET = 'test-cron';
+process.env.GOOGLE_BACKUP_CALLBACK_URL = 'https://betterhabits.example/api/finance-backup-callback';
 
 function response(value, status = 200) {
   return { ok: status < 400, status, json: async () => value };
@@ -34,13 +38,32 @@ function fixture() {
   }]));
   const sheet = [HEADERS.slice()];
   const calls = [];
+  const oauthStates = new Map();
+  let revokedToken;
   let failAppend = false;
   global.fetch = async (input, options = {}) => {
     const url = new URL(input);
     const method = options.method || 'GET';
-    if (url.hostname === 'oauth2.googleapis.com') return response({ access_token: 'test-access' });
+    if (url.hostname === 'oauth2.googleapis.com') {
+      if (url.pathname === '/revoke') {
+        revokedToken = new URLSearchParams(options.body).get('token');
+        return response({});
+      }
+      return response({ access_token: 'test-access' });
+    }
     if (url.hostname === 'example.supabase.co') {
+      if (url.pathname === '/auth/v1/user') return response({ id: firstUser });
       const path = url.pathname.split('/').at(-1);
+      if (path === 'financial_backup_oauth_states') {
+        if (method === 'DELETE') {
+          const row = oauthStates.get(url.searchParams.get('state_hash')?.slice(3));
+          oauthStates.delete(url.searchParams.get('state_hash')?.slice(3));
+          return response(row ? [row] : []);
+        }
+        const row = JSON.parse(options.body);
+        oauthStates.set(row.state_hash, row);
+        return response(null, 204);
+      }
       if (path === 'claim_financial_backup') {
         const { p_user_id, p_lease_token } = JSON.parse(options.body);
         const row = configs.get(p_user_id);
@@ -84,7 +107,14 @@ function fixture() {
     }
     throw new Error(`Unexpected mock request: ${url.hostname}${url.pathname}`);
   };
-  return { configs, states, sheet, calls, failNextAppend: () => { failAppend = true; } };
+  return { configs, states, sheet, calls, oauthStates,
+    revokedToken: () => revokedToken, failNextAppend: () => { failAppend = true; } };
+}
+
+function fakeResponse() {
+  return { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; },
+    redirect(code, location) { this.code = code; this.location = location; return this; },
+    setHeader() {} };
 }
 
 test('first import, retry, edits, voids, and empty source preserve archive history', async () => {
@@ -135,6 +165,14 @@ test('ambiguous betting entries retain a single review flag across repeated sync
   assert.equal(data.sheet[1][9], 'Review gambling category');
 });
 
+test('an archive period can flag a possible historical overlap', async () => {
+  const data = fixture();
+  data.sheet.push(['December 2026', 'Food', 'Food', 'Food', 'Dinner', -10, 'Expense', 'Old Expenses', 'A9', '', 'Cafe']);
+  data.states.get(firstUser).expenseLogs.push(transaction('expense', 'abc12345', 'Dinner', 10, 'Cafe'));
+  await syncFinancialBackup(firstUser, 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
+  assert.equal(data.sheet[2][9], 'Possible historical overlap: row 2');
+});
+
 test('missing source and unauthorized cron never write to the destination', async () => {
   const data = fixture();
   data.states.delete(firstUser);
@@ -143,4 +181,42 @@ test('missing source and unauthorized cron never write to the destination', asyn
   const res = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; }, setHeader() {} };
   await weeklyHandler({ method: 'GET', headers: { authorization: 'Bearer wrong' } }, res);
   assert.equal(res.code, 401);
+});
+
+test('invalid destination and concurrent backups are rejected', async () => {
+  const data = fixture();
+  const res = fakeResponse();
+  await backupHandler({ method: 'POST', headers: { authorization: 'Bearer user-session' },
+    body: { action: 'select', spreadsheetId: 'spreadsheet_identifier_12345', sheetId: 999 } }, res);
+  assert.equal(res.code, 400);
+  assert.equal(data.sheet.length, 1);
+  data.configs.get(firstUser).lease_token = 'another-lease';
+  await assert.rejects(syncFinancialBackup(firstUser, 'ffffffff-ffff-4fff-8fff-ffffffffffff'), /Concurrent/);
+});
+
+test('OAuth expiry and denial consume one-time state without storing tokens', async () => {
+  const data = fixture();
+  const { sha256 } = await import('../api/_finance-backup.js');
+  for (const [state, expiry, error] of [
+    ['expired-state', Date.now() - 1_000, undefined],
+    ['denied-state', Date.now() + 60_000, 'access_denied']
+  ]) {
+    data.oauthStates.set(sha256(state), { user_id: firstUser, expires_at: new Date(expiry).toISOString() });
+    const res = fakeResponse();
+    await callbackHandler({ method: 'GET', query: { state, error } }, res);
+    assert.equal(res.code, 303);
+    assert.match(res.location, /backup=error/);
+    assert.equal(data.oauthStates.size, 0);
+  }
+});
+
+test('disconnect revokes the refresh token and removes the stored connection', async () => {
+  const data = fixture();
+  const res = fakeResponse();
+  await backupHandler({ method: 'POST', headers: { authorization: 'Bearer user-session' },
+    body: { action: 'disconnect' } }, res);
+  assert.deepEqual(res.body, { connected: false });
+  assert.equal(data.revokedToken(), firstUser);
+  assert.equal(data.configs.get(firstUser).refresh_token_encrypted, null);
+  assert.equal(data.configs.get(firstUser).weekly_enabled, false);
 });
