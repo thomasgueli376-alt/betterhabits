@@ -939,6 +939,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           </div>
           <form id="form-income" class="space-y-3">
             <input type="text" id="inc-desc" placeholder="Description (e.g. Paycheck, IRA deposit, Side gig)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
+            <input type="text" id="inc-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input type="number" step="0.01" id="inc-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500 text-sm">
               <select id="inc-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-emerald-500">
@@ -970,6 +971,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           
           <form id="form-expense" class="space-y-3">
             <input type="text" id="exp-desc" placeholder="Expense description (e.g. Groceries, Rent, Uber)" required class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
+            <input type="text" id="exp-merchant" maxlength="160" aria-label="Merchant or payer (optional)" placeholder="Merchant or payer (optional)" class="w-full bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 text-sm">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input type="number" step="0.01" id="exp-amount" placeholder="Amount ($)" required class="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500 text-sm">
               <select id="exp-bucket-select" required class="bg-slate-50 border border-slate-200 px-3 py-2 rounded-xl text-slate-800 text-xs font-semibold focus:outline-none focus:border-rose-500">
@@ -2482,6 +2484,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       const idx = state.banks.expenses.findIndex(x => x.desc.toLowerCase() === cleanDesc.toLowerCase());
       if (idx >= 0) {
         state.banks.expenses[idx].amount = parseFloat(item.amount) || 0;
+        if (item.merchant) state.banks.expenses[idx].merchant = item.merchant;
         state.banks.expenses[idx].bucketId = item.bucketId || state.banks.expenses[idx].bucketId;
         state.banks.expenses[idx].bucketName = item.bucketName || state.banks.expenses[idx].bucketName;
         state.banks.expenses[idx].useCount = (state.banks.expenses[idx].useCount || 1) + 1;
@@ -2489,6 +2492,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         state.banks.expenses.unshift({
           id: 'bx_' + Date.now() + Math.floor(Math.random() * 100),
           desc: cleanDesc,
+          merchant: item.merchant || '',
           amount: parseFloat(item.amount) || 0,
           bucketId: item.bucketId || '',
           bucketName: item.bucketName || 'General',
@@ -2588,6 +2592,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       const expEntry = {
         id: Date.now(),
         desc: item.desc,
+        merchant: item.merchant || '',
         amount: item.amount,
         bucketId: bucket.id,
         bucketName: bucket.name,
@@ -4656,6 +4661,7 @@ Return ONLY valid JSON:
     function handleIncomeSubmit(e) {
       e.preventDefault();
       const desc = document.getElementById('inc-desc').value.trim();
+      const merchant = document.getElementById('inc-merchant').value.trim();
       const amount = parseFloat(document.getElementById('inc-amount').value);
       const bucketId = document.getElementById('inc-bucket-select').value;
       if (!bucketId || isNaN(amount) || amount <= 0) return;
@@ -4671,8 +4677,9 @@ Return ONLY valid JSON:
       const isSavingsOrInvest = bucket.isInvestment || nameLower.includes('saving') || nameLower.includes('invest') || nameLower.includes('retirement');
       const xpEarned = isSavingsOrInvest ? 100 : 50;
 
-      state.incomeLogs.unshift({ id: Date.now(), desc, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned', xpEarned });
+      state.incomeLogs.unshift({ id: Date.now(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned', xpEarned });
       document.getElementById('inc-desc').value = '';
+      document.getElementById('inc-merchant').value = '';
       document.getElementById('inc-amount').value = '';
 
       adjustBeatyHeart(isSavingsOrInvest ? 25 : 15, "Money saved/deposited!", 'hyped');
@@ -4699,6 +4706,7 @@ Return ONLY valid JSON:
     function handleExpenseSubmit(e) {
       e.preventDefault();
       const desc = document.getElementById('exp-desc').value.trim();
+      const merchant = document.getElementById('exp-merchant').value.trim();
       const amount = parseFloat(document.getElementById('exp-amount').value);
       const bucketId = document.getElementById('exp-bucket-select').value;
       if (!bucketId || isNaN(amount) || amount <= 0) return;
@@ -4710,7 +4718,7 @@ Return ONLY valid JSON:
       bucket.currentAmount = (bucket.currentAmount || 0) - amount;
       if (account) account.balance = (account.balance || 0) - amount;
 
-      const expEntry = { id: Date.now(), desc, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned' };
+      const expEntry = { id: Date.now(), desc, merchant, amount, bucketId, bucketName: bucket.name, accountName: account ? account.name : 'Unassigned' };
       state.expenseLogs.unshift(expEntry);
       saveToExpenseBank(expEntry);
 
@@ -4719,6 +4727,7 @@ Return ONLY valid JSON:
       }
 
       document.getElementById('exp-desc').value = '';
+      document.getElementById('exp-merchant').value = '';
       document.getElementById('exp-amount').value = '';
       saveState();
       showToast(`🧾 Expense saved & added to Expenses Bank`, 'info');
