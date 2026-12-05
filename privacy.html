@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · Good Habits</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; color: #253b32; background: #f4f8f4; }
+    body { margin: 0; }
+    main { max-width: 720px; margin: 32px auto; padding: 24px; background: white; border: 1px solid #dce7de; border-radius: 18px; line-height: 1.6; }
+    h1 { margin-top: 0; }
+    h2 { margin-top: 1.6em; font-size: 1.15rem; }
+    a { color: #116a4c; }
+    @media (max-width: 760px) { main { margin: 12px; padding: 20px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="/">← Good Habits</a></p>
+    <h1>Privacy Policy</h1>
+    <p>Last updated December 5, 2026</p>
+    <p>Good Habits helps you record wellness, nutrition, exercise, tasks, and finances. This page explains how the app handles the information you provide and the optional Google Sheets finance backup.</p>
+
+    <h2>Information you provide</h2>
+    <p>The app stores account identifiers and the entries you save, including your financial transaction descriptions, amounts, dates, categories, and account names. Your entries are stored in the app database provided by Supabase and processed by the app hosted on Vercel. Features that estimate food or exercise information send the prompt you choose to the configured AI provider to return an estimate.</p>
+
+    <h2>Google Sheets backup</h2>
+    <p>If you choose Connect Google and select a spreadsheet, Good Habits requests access to your Google Sheets. It reads the selected spreadsheet tab to find prior backups and possible historical matches, then writes your Good Habits income and expense entries and backup status to that tab. The Google authorization requests access to spreadsheets in your account because the app lets you select an existing spreadsheet. The app uses that access for the finance backup you enable. It does not use Google Sheets data for advertising or sell it.</p>
+    <p>Google supplies an offline authorization token so a backup can run weekly while you are away. Good Habits encrypts that token in its database. Server-side code uses it to access the selected sheet. You can pause weekly backups or disconnect Google in Finance settings. Disconnecting revokes the token and removes the saved connection. Rows already written to your spreadsheet stay there until you remove them in Google Sheets.</p>
+
+    <h2>Retention and control</h2>
+    <p>Your saved entries remain in the app until you change or remove them. A finance backup preserves historical rows and marks a deleted app transaction as voided so the archive remains auditable. You can review and delete data in the app, manage spreadsheet copies in Google Sheets, and revoke Good Habits access in your Google Account permissions.</p>
+
+    <h2>Security and contact</h2>
+    <p>App account access is managed through Supabase authentication. The finance backup runs on the server and keeps its Google client secret and encrypted tokens out of the browser. Questions about this policy or your data can be sent to <a href="mailto:thomasgueli376@gmail.com">thomasgueli376@gmail.com</a>.</p>
+  </main>
+</body>
+</html>
