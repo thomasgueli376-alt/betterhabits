@@ -4,6 +4,7 @@ import {
   decrypt, googleCallback, googleRequest, newLease, publicConfiguration, sha256, spreadsheet
 } from './_finance-backup.js';
 import { syncFinancialBackup } from './_finance-sync.js';
+import { syncBucketBalances } from './_bucket-sync.js';
 
 export const config = { maxDuration: 60 };
 
@@ -110,6 +111,7 @@ export default async function handler(req, res) {
       const result = await syncFinancialBackup(userId, newLease());
       return res.json(result);
     }
+    if (action === 'sync-buckets') return res.json(await syncBucketBalances(userId));
     return res.status(400).json({ error: 'Unknown backup action.' });
   } catch (error) {
     return errorResponse(res, error);

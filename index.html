@@ -543,6 +543,12 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             <label class="flex items-center gap-2 font-semibold"><input id="backup-weekly" type="checkbox" class="w-5 h-5"> Back up every Sunday morning</label>
             <button type="button" id="backup-now" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Backup Now</button>
             <p id="backup-last" class="text-xs text-slate-500"></p>
+            <div class="border-t border-slate-200 pt-3 space-y-2">
+              <label class="flex items-start gap-2 font-semibold"><input id="bucket-sync-2026" type="checkbox" class="w-5 h-5 mt-0.5"> Keep my 2026 bucket balances updated</label>
+              <p class="text-xs text-slate-500">Updates the current balance column for matching buckets and lists every Good Habits bucket in the open space on the 2026 tab.</p>
+              <button type="button" id="bucket-sync-now" class="border border-indigo-200 text-indigo-700 font-bold px-4 py-2 rounded-xl">Sync bucket balances now</button>
+              <p id="bucket-sync-status" class="text-xs text-slate-600" role="status" aria-live="polite"></p>
+            </div>
           </div>
         </div>
       </details>
@@ -2019,6 +2025,17 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       window.mealBackupRefresh?.();
     }
 
+    window.bucketSyncSnapshot = () => ({
+      enabled: state.bucketSync2026 === true,
+      signature: JSON.stringify((state.budgetBuckets || []).map(bucket => [bucket.id, bucket.name, bucket.currentAmount]))
+    });
+    window.bucketSyncSetEnabled = async enabled => {
+      if (!currentUser) return false;
+      state.bucketSync2026 = enabled;
+      localStorage.setItem('good_habits_state', JSON.stringify(state));
+      return pushStateToCloud();
+    };
+
     async function pushStateToCloud() {
       if (!currentUser) return;
       try {
@@ -2032,6 +2049,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           updated_at: new Date().toISOString()
         });
         if (error) throw error;
+        window.bucketSyncAfterCloudSave?.(window.bucketSyncSnapshot());
         return true;
       } catch (err) {
         console.error("Auto-sync error:", err);
@@ -2080,6 +2098,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       lastActiveDate: null,
       bankAccounts: [],
       budgetBuckets: [],
+      bucketSync2026: false,
       banks: {
         food: [],
         exercise: [],

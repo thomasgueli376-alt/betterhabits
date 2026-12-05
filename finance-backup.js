@@ -4,6 +4,10 @@
   let working = false;
   let connected = false;
   let selectedSpreadsheet = '';
+  let bucketTimer;
+  let bucketWorking = false;
+  let pendingBucketSignature = null;
+  let syncedBucketSignature = null;
 
   function message(value) { element('finance-backup-status').textContent = value; }
 
@@ -38,6 +42,44 @@
       element('backup-spreadsheet').value = `https://docs.google.com/spreadsheets/d/${config.spreadsheetId}/edit`;
       message(config.lastStatus || 'Your destination is ready.');
     }
+    const bucketSync = window.bucketSyncSnapshot?.();
+    element('bucket-sync-2026').checked = bucketSync?.enabled === true;
+    element('bucket-sync-2026').disabled = !connected || !config.spreadsheetId;
+    element('bucket-sync-now').disabled = !connected || !config.spreadsheetId || !bucketSync?.enabled;
+    if (bucketSync?.enabled && window.beatyCloudReadyUser) queueBucketSync(bucketSync.signature);
+    if (!bucketSync?.enabled) {
+      clearTimeout(bucketTimer);
+      pendingBucketSignature = null;
+    }
+  }
+
+  function queueBucketSync(signature) {
+    if (!signature || signature === syncedBucketSignature || !connected) return;
+    pendingBucketSignature = signature;
+    clearTimeout(bucketTimer);
+    bucketTimer = setTimeout(flushBucketSync, 800);
+  }
+
+  async function flushBucketSync() {
+    if (bucketWorking || !pendingBucketSignature) return;
+    const signature = pendingBucketSignature;
+    pendingBucketSignature = null;
+    bucketWorking = true;
+    try {
+      const result = await request('sync-buckets');
+      if (result.skipped) {
+        element('bucket-sync-status').textContent = result.reason || 'Bucket sync is off.';
+      } else {
+        syncedBucketSignature = signature;
+        element('bucket-sync-status').textContent = `Updated ${result.matched} matching balances. All ${result.total} buckets are listed on the 2026 tab.`;
+      }
+    } catch (error) {
+      element('bucket-sync-status').textContent = error.message;
+    } finally {
+      bucketWorking = false;
+      if (pendingBucketSignature === syncedBucketSignature) pendingBucketSignature = null;
+      if (pendingBucketSignature && pendingBucketSignature !== signature) queueBucketSync(pendingBucketSignature);
+    }
   }
 
   async function refresh() {
@@ -52,7 +94,13 @@
     buttons.forEach(button => button.disabled = true);
     try { await action(); }
     catch (error) { message(error.message); }
-    finally { working = false; buttons.forEach(button => button.disabled = false); }
+    finally {
+      working = false;
+      buttons.forEach(button => button.disabled = false);
+      const enabled = window.bucketSyncSnapshot?.().enabled === true;
+      element('bucket-sync-2026').disabled = !connected || element('backup-controls').classList.contains('hidden');
+      element('bucket-sync-now').disabled = !connected || !enabled;
+    }
   }
 
   function spreadsheetId() {
@@ -66,6 +114,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     if (!element('financial-backup-settings')) return;
     window.financeBackupRefresh = refresh;
+    window.bucketSyncAfterCloudSave = snapshot => {
+      if (snapshot.enabled) queueBucketSync(snapshot.signature);
+    };
     const result = new URL(location.href).searchParams.get('backup');
     if (result) {
       element('financial-backup-settings').open = true;
@@ -108,6 +159,22 @@
     element('backup-weekly').addEventListener('change', event => run(async () => {
       await request('weekly', { enabled: event.target.checked });
       await refresh();
+    }));
+    element('bucket-sync-2026').addEventListener('change', event => run(async () => {
+      const enabled = event.target.checked;
+      if (!await window.bucketSyncSetEnabled(enabled)) throw new Error('Could not save your bucket sync setting.');
+      syncedBucketSignature = null;
+      element('bucket-sync-status').textContent = enabled ? 'Saving bucket balances to 2026…' : 'Automatic bucket updates paused.';
+      if (enabled) queueBucketSync(window.bucketSyncSnapshot().signature);
+      await refresh();
+    }));
+    element('bucket-sync-now').addEventListener('click', () => run(async () => {
+      if (!await window.financeBackupPrepare()) throw new Error('Current bucket balances did not save to the cloud.');
+      pendingBucketSignature = null;
+      clearTimeout(bucketTimer);
+      syncedBucketSignature = null;
+      queueBucketSync(window.bucketSyncSnapshot().signature);
+      await flushBucketSync();
     }));
     element('backup-disconnect').addEventListener('click', () => run(async () => {
       await request('disconnect');
