@@ -2105,6 +2105,13 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           const snapshot = JSON.parse(JSON.stringify(state));
           const base = cloudBaseState;
           const result = await stateSyncRequest('POST', { base, local: snapshot });
+          if (JSON.stringify(base?.habitProtection) !== JSON.stringify(snapshot.habitProtection)) {
+            console.warn('Habit sync trace', JSON.stringify({
+              base: base?.habitProtection,
+              local: snapshot.habitProtection,
+              remote: result.state?.habitProtection
+            }));
+          }
           cloudRevision = result.revision;
           if (JSON.stringify(state) === JSON.stringify(snapshot)) {
             state = { ...state, ...result.state };
