@@ -70,3 +70,23 @@ test('recovery keeps local-only logs and honors existing deletion records', () =
   assert.deepEqual(merged.expenseLogs, []);
   assert.deepEqual(merged.foodLogs, []);
 });
+
+test('merges other record collections and repeated bank uses independently', () => {
+  const base = {
+    sleepLogs: [], foodLogs: [], todos: [],
+    banks: { food: [{ id: 'breakfast', name: 'Eggs', useCount: 1 }] }
+  };
+  const local = {
+    sleepLogs: [{ id: 10, hours: 8 }], foodLogs: [], todos: [{ id: 20, text: 'Laundry' }],
+    banks: { food: [{ id: 'breakfast', name: 'Eggs', useCount: 2 }] }
+  };
+  const remote = {
+    sleepLogs: [], foodLogs: [{ id: 30, name: 'Dinner' }], todos: [],
+    banks: { food: [{ id: 'breakfast', name: 'Eggs', useCount: 2 }] }
+  };
+  const merged = mergeUserState(base, local, remote);
+  assert.equal(merged.sleepLogs[0].hours, 8);
+  assert.equal(merged.foodLogs[0].name, 'Dinner');
+  assert.equal(merged.todos[0].text, 'Laundry');
+  assert.equal(merged.banks.food[0].useCount, 3);
+});

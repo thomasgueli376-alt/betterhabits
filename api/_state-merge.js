@@ -1,6 +1,6 @@
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const identity = item => item && typeof item === 'object' ? String(item.id ?? item.backupId ?? '') : '';
-const additive = new Set(['xp', 'todayWater', 'dailyHeartFill', 'balance', 'currentAmount']);
+const additive = new Set(['xp', 'todayWater', 'dailyHeartFill', 'balance', 'currentAmount', 'useCount']);
 
 function mergeArray(base, local, remote, path) {
   const items = [...base, ...local, ...remote];

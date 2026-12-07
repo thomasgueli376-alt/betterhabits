@@ -2132,7 +2132,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       try {
         const latest = await stateSyncRequest('GET');
         if (latest.revision !== cloudRevision) await pushStateToCloud();
-      } catch (error) { console.warn('Could not check for changes from another device', error); }
+      } catch (error) { console.warn('Could not check for changes from another device', error); showCloudStatus('Saved on device'); }
     }
 
     function renderAuthNav(isLoggedIn) {
