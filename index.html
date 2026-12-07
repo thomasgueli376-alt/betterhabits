@@ -2035,6 +2035,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     async function loadUserDataFromCloud() {
       if (!currentUser) return;
+      console.info('Sync load entered', { ready: window.beatyCloudReadyUser === currentUser.id });
       if (cloudLoadPromise) return cloudLoadPromise;
       if (window.beatyCloudReadyUser === currentUser.id) return pushStateToCloud();
       cloudLoadPromise = (async () => {
@@ -2063,6 +2064,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
         window.beatyCloudReadyUser = currentUser?.id;
+        console.info('Sync load ready', { pendingInitialSave });
         await pushStateToCloud();
         window.syncBeatyReminders?.();
         window.financeBackupRefresh?.();
@@ -2086,6 +2088,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     };
 
     async function pushStateToCloud() {
+      console.info('Sync push entered', { signedIn: !!currentUser, ready: !!currentUser && window.beatyCloudReadyUser === currentUser.id });
       if (!currentUser || window.beatyCloudReadyUser !== currentUser.id) return false;
       cloudSyncQueued = true;
       if (cloudSyncPromise) return cloudSyncPromise;
@@ -3383,6 +3386,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
       if (currentUser && window.beatyCloudReadyUser !== currentUser.id) pendingInitialSave = true;
+      console.info('Sync local save', { signedIn: !!currentUser, ready: !!currentUser && window.beatyCloudReadyUser === currentUser.id, pendingInitialSave });
       updateUI();
       evaluateCalorieStatus();
       pushStateToCloud();
