@@ -1969,6 +1969,13 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     let cloudSyncQueued = false;
     let cloudRevision = null;
     let pendingInitialSave = false;
+    let cloudStatus = 'Connecting…';
+
+    function showCloudStatus(message) {
+      cloudStatus = message;
+      const label = document.getElementById('cloud-sync-status');
+      if (label) label.textContent = message;
+    }
 
     async function stateSyncRequest(method, body) {
       const { data: { session } } = await supabaseClient.auth.getSession();
@@ -2035,7 +2042,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     async function loadUserDataFromCloud() {
       if (!currentUser) return;
-      console.info('Sync load entered', { ready: window.beatyCloudReadyUser === currentUser.id });
+      showCloudStatus('Connecting…');
       if (cloudLoadPromise) return cloudLoadPromise;
       if (window.beatyCloudReadyUser === currentUser.id) return pushStateToCloud();
       cloudLoadPromise = (async () => {
@@ -2064,14 +2071,14 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
         window.beatyCloudReadyUser = currentUser?.id;
-        console.info('Sync load ready', { pendingInitialSave });
         await pushStateToCloud();
+        if (cloudStatus === 'Connecting…') showCloudStatus('Synced');
         window.syncBeatyReminders?.();
         window.financeBackupRefresh?.();
         window.mealBackupRefresh?.();
       })();
       try { await cloudLoadPromise; }
-      catch (error) { console.error('Cloud load failed', error); showToast('Sync unavailable. Your device data is preserved. Try again when connected.', 'warn'); }
+      catch (error) { console.error('Cloud load failed', error); showCloudStatus('Saved on device'); showToast('Sync unavailable. Your device data is preserved. Try again when connected.', 'warn'); }
       finally { cloudLoadPromise = null; }
     }
 
@@ -2088,8 +2095,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     };
 
     async function pushStateToCloud() {
-      console.info('Sync push entered', { signedIn: !!currentUser, ready: !!currentUser && window.beatyCloudReadyUser === currentUser.id });
       if (!currentUser || window.beatyCloudReadyUser !== currentUser.id) return false;
+      showCloudStatus('Syncing…');
       cloudSyncQueued = true;
       if (cloudSyncPromise) return cloudSyncPromise;
       cloudSyncPromise = (async () => {
@@ -2098,13 +2105,6 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           const snapshot = JSON.parse(JSON.stringify(state));
           const base = cloudBaseState;
           const result = await stateSyncRequest('POST', { base, local: snapshot });
-          if (JSON.stringify(base?.habitProtection) !== JSON.stringify(snapshot.habitProtection)) {
-            console.info('Sync check', {
-              baseline: base?.habitProtection,
-              submitted: snapshot.habitProtection,
-              accepted: result.state?.habitProtection
-            });
-          }
           cloudRevision = result.revision;
           if (JSON.stringify(state) === JSON.stringify(snapshot)) {
             state = { ...state, ...result.state };
@@ -2117,10 +2117,11 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           }
           window.bucketSyncAfterCloudSave?.(window.bucketSyncSnapshot());
         }
+        showCloudStatus('Synced');
         return true;
       })();
       try { return await cloudSyncPromise; }
-      catch (error) { console.error('Cloud sync failed', error); showToast('Sync paused. Your changes are saved on this device and will retry.', 'warn'); return false; }
+      catch (error) { console.error('Cloud sync failed', error); showCloudStatus('Saved on device'); showToast('Sync paused. Your changes are saved on this device and will retry.', 'warn'); return false; }
       finally { cloudSyncPromise = null; }
     }
 
@@ -2141,6 +2142,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         container.innerHTML = `
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold text-slate-600 hidden md:inline">${htmlEscape(currentUser.email)}</span>
+            <span id="cloud-sync-status" role="status" class="text-xs text-slate-600">${cloudStatus}</span>
             <button onclick="logoutUser()" class="text-xs bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 font-bold px-3 py-1.5 rounded-xl border border-slate-200 transition flex items-center gap-1.5 shadow-sm">
               <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Log Out
             </button>
@@ -3386,7 +3388,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
       if (currentUser && window.beatyCloudReadyUser !== currentUser.id) pendingInitialSave = true;
-      console.info('Sync local save', { signedIn: !!currentUser, ready: !!currentUser && window.beatyCloudReadyUser === currentUser.id, pendingInitialSave });
+      if (currentUser) showCloudStatus('Syncing…');
       updateUI();
       evaluateCalorieStatus();
       pushStateToCloud();
