@@ -1963,6 +1963,30 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ5dXVucGtrd3hydm1nYmpqY3ppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1NTkzMTksImV4cCI6MjEwOTEzNTMxOX0.WbqWDSS9DW7SgsgNpQ7_dhH4L1dfZ9wH871qvftQmKg";
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let currentUser = null;
+    let cloudLoadPromise = null;
+    let cloudBaseState = null;
+    let cloudSyncPromise = null;
+    let cloudSyncQueued = false;
+    let cloudRevision = null;
+
+    async function stateSyncRequest(method, body) {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) throw new Error('Sign in again to sync your data.');
+      const response = await fetch('/api/state-sync', {
+        method,
+        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Sync temporarily unavailable.');
+      return result;
+    }
+
+    function rememberCloudBase(value) {
+      cloudBaseState = value;
+      try { localStorage.setItem(`good_habits_sync_base_${currentUser.id}`, JSON.stringify(value)); }
+      catch (error) { console.warn('Could not cache sync baseline', error); }
+    }
 
     async function loginWithGoogle() {
       const { error } = await supabaseClient.auth.signInWithOAuth({
@@ -1981,15 +2005,21 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     }
 
     async function initAuthAndSync() {
-      supabaseClient.auth.onAuthStateChange(async (event, session) => {
-        if (session && session.user) {
-          currentUser = session.user;
-          renderAuthNav(true);
-          await loadUserDataFromCloud();
-        } else {
-          currentUser = null;
-          renderAuthNav(false);
-        }
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        setTimeout(() => {
+          if (session && session.user) {
+            if (window.beatyCloudReadyUser === session.user.id) {
+              if (event === 'SIGNED_IN') pushStateToCloud();
+              return;
+            }
+            currentUser = session.user;
+            renderAuthNav(true);
+            loadUserDataFromCloud();
+          } else {
+            currentUser = null;
+            renderAuthNav(false);
+          }
+        }, 0);
       });
 
       const { data: { session } } = await supabaseClient.auth.getSession();
@@ -2004,31 +2034,34 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     async function loadUserDataFromCloud() {
       if (!currentUser) return;
-      const { data } = await supabaseClient
-        .from('user_data')
-        .select('app_state, finance_state')
-        .eq('user_id', currentUser.id)
-        .single();
-
-      if (data && data.app_state) {
-        state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, waterRewardLedger: null, ...data.app_state };
-        if (data.finance_state) {
-          state.bankAccounts = data.finance_state.bankAccounts || state.bankAccounts;
-          state.budgetBuckets = data.finance_state.budgetBuckets || state.budgetBuckets;
+      if (cloudLoadPromise) return cloudLoadPromise;
+      if (window.beatyCloudReadyUser === currentUser.id) return pushStateToCloud();
+      cloudLoadPromise = (async () => {
+        const saved = localStorage.getItem('good_habits_state');
+        const local = saved ? JSON.parse(saved) : null;
+        const previousBase = localStorage.getItem(`good_habits_sync_base_${currentUser.id}`);
+        const base = previousBase ? JSON.parse(previousBase) : null;
+        const remote = await stateSyncRequest('GET');
+        cloudRevision = remote.revision;
+        if (remote.state || local) {
+          const merged = await stateSyncRequest('POST', { base, local: local || remote.state });
+          state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, waterRewardLedger: null, ...merged.state };
+          rememberCloudBase(merged.state);
         }
-        const financeIdsAdded = ensureFinanceBackupIds();
-        const mealIdsAdded = ensureMealBackupIds();
-        if (financeIdsAdded || mealIdsAdded) await pushStateToCloud();
+        ensureFinanceBackupIds();
+        ensureMealBackupIds();
         checkDailyMidnightResets();
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
-      } else {
+        window.beatyCloudReadyUser = currentUser?.id;
         await pushStateToCloud();
-      }
-      window.beatyCloudReadyUser = currentUser?.id;
-      window.syncBeatyReminders?.();
-      window.financeBackupRefresh?.();
-      window.mealBackupRefresh?.();
+        window.syncBeatyReminders?.();
+        window.financeBackupRefresh?.();
+        window.mealBackupRefresh?.();
+      })();
+      try { await cloudLoadPromise; }
+      catch (error) { console.error('Cloud load failed', error); showToast('Sync unavailable. Your device data is preserved. Try again when connected.', 'warn'); }
+      finally { cloudLoadPromise = null; }
     }
 
     window.bucketSyncSnapshot = () => ({
@@ -2043,24 +2076,41 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     };
 
     async function pushStateToCloud() {
-      if (!currentUser) return;
-      try {
-        const { error } = await supabaseClient.from('user_data').upsert({
-          user_id: currentUser.id,
-          app_state: state,
-          finance_state: {
-            bankAccounts: state.bankAccounts || [],
-            budgetBuckets: state.budgetBuckets || []
-          },
-          updated_at: new Date().toISOString()
-        });
-        if (error) throw error;
-        window.bucketSyncAfterCloudSave?.(window.bucketSyncSnapshot());
+      if (!currentUser || window.beatyCloudReadyUser !== currentUser.id) return false;
+      cloudSyncQueued = true;
+      if (cloudSyncPromise) return cloudSyncPromise;
+      cloudSyncPromise = (async () => {
+        while (cloudSyncQueued) {
+          cloudSyncQueued = false;
+          const snapshot = JSON.parse(JSON.stringify(state));
+          const base = cloudBaseState;
+          const result = await stateSyncRequest('POST', { base, local: snapshot });
+          cloudRevision = result.revision;
+          if (JSON.stringify(state) === JSON.stringify(snapshot)) {
+            state = { ...state, ...result.state };
+            localStorage.setItem('good_habits_state', JSON.stringify(state));
+            rememberCloudBase(result.state);
+            updateUI();
+          } else {
+            cloudSyncQueued = true;
+            rememberCloudBase(snapshot);
+          }
+          window.bucketSyncAfterCloudSave?.(window.bucketSyncSnapshot());
+        }
         return true;
-      } catch (err) {
-        console.error("Auto-sync error:", err);
-        return false;
-      }
+      })();
+      try { return await cloudSyncPromise; }
+      catch (error) { console.error('Cloud sync failed', error); showToast('Sync paused. Your changes are saved on this device and will retry.', 'warn'); return false; }
+      finally { cloudSyncPromise = null; }
+    }
+
+    async function refreshStateFromCloud() {
+      if (!currentUser) return;
+      if (window.beatyCloudReadyUser !== currentUser.id) return loadUserDataFromCloud();
+      try {
+        const latest = await stateSyncRequest('GET');
+        if (latest.revision !== cloudRevision) await pushStateToCloud();
+      } catch (error) { console.warn('Could not check for changes from another device', error); }
     }
 
     function renderAuthNav(isLoggedIn) {
@@ -3306,6 +3356,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       initAuthAndSync();
 
       setInterval(checkDailyMidnightResets, 60000);
+      setInterval(() => { if (!document.hidden) refreshStateFromCloud(); }, 60000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStateFromCloud(); });
     }
 
     function saveState() {

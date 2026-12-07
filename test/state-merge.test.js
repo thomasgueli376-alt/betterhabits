@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeUserState } from '../api/_state-merge.js';
+
+test('recovers different records from two devices without changing existing balances', () => {
+  const remote = {
+    weightLogs: [{ id: 1, weight: 234 }],
+    expenseLogs: [{ id: 10, backupId: 'remote-expense', amount: 12 }],
+    budgetBuckets: [{ id: 'fun', currentAmount: 100 }]
+  };
+  const local = {
+    weightLogs: [{ id: 2, weight: 233.9 }],
+    expenseLogs: [{ id: 11, backupId: 'local-expense', amount: 8 }],
+    budgetBuckets: [{ id: 'fun', currentAmount: 100 }]
+  };
+  const merged = mergeUserState(null, local, remote);
+  assert.deepEqual(merged.weightLogs.map(log => log.id), [1, 2]);
+  assert.deepEqual(merged.expenseLogs.map(log => log.backupId), ['local-expense', 'remote-expense']);
+  assert.equal(merged.budgetBuckets[0].currentAmount, 100);
+});
+
+test('concurrent additions combine and a later deletion removes only its record', () => {
+  const base = {
+    expenseLogs: [{ id: 1, backupId: 'old', amount: 4 }],
+    budgetBuckets: [{ id: 'fun', currentAmount: 100 }],
+    xp: 10
+  };
+  const desktop = {
+    expenseLogs: [{ id: 2, backupId: 'desktop', amount: 10 }, ...base.expenseLogs],
+    budgetBuckets: [{ id: 'fun', currentAmount: 90 }],
+    xp: 20
+  };
+  const phone = {
+    expenseLogs: [{ id: 3, backupId: 'phone', amount: 5 }, ...base.expenseLogs],
+    budgetBuckets: [{ id: 'fun', currentAmount: 95 }],
+    xp: 25
+  };
+  const merged = mergeUserState(base, phone, desktop);
+  assert.deepEqual(merged.expenseLogs.map(log => log.backupId), ['phone', 'desktop', 'old']);
+  assert.equal(merged.budgetBuckets[0].currentAmount, 85);
+  assert.equal(merged.xp, 35);
+  const removed = mergeUserState(merged, { ...merged, expenseLogs: merged.expenseLogs.filter(log => log.backupId !== 'desktop') }, merged);
+  assert.deepEqual(removed.expenseLogs.map(log => log.backupId), ['phone', 'old']);
+});
+
+test('unchanged local fields accept newer remote settings and to-do edits', () => {
+  const base = { waterGoal: 64, todos: [{ id: 1, text: 'Laundry', completed: false }] };
+  const remote = { waterGoal: 80, todos: [{ id: 1, text: 'Laundry', completed: true }] };
+  assert.deepEqual(mergeUserState(base, base, remote), remote);
+});
