@@ -1967,6 +1967,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     let cloudBaseState = null;
     let cloudSyncPromise = null;
     let cloudSyncQueued = false;
+    let cloudPendingChanges = false;
     let cloudRevision = null;
     let pendingInitialSave = false;
     let cloudStatus = 'Connecting…';
@@ -2098,6 +2099,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     async function pushStateToCloud() {
       if (!currentUser || window.beatyCloudReadyUser !== currentUser.id) return false;
       showCloudStatus('Syncing…');
+      cloudPendingChanges = true;
       cloudSyncQueued = true;
       if (cloudSyncPromise) return cloudSyncPromise;
       cloudSyncPromise = (async () => {
@@ -2118,6 +2120,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           }
           window.bucketSyncAfterCloudSave?.(window.bucketSyncSnapshot());
         }
+        cloudPendingChanges = false;
         showCloudStatus('Synced');
         return true;
       })();
@@ -2131,7 +2134,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       if (window.beatyCloudReadyUser !== currentUser.id) return loadUserDataFromCloud();
       try {
         const latest = await stateSyncRequest('GET');
-        if (latest.revision !== cloudRevision) await pushStateToCloud();
+        if (latest.revision !== cloudRevision || cloudPendingChanges) await pushStateToCloud();
       } catch (error) { console.warn('Could not check for changes from another device', error); showCloudStatus('Saved on device'); }
     }
 
