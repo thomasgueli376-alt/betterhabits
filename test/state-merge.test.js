@@ -48,3 +48,25 @@ test('unchanged local fields accept newer remote settings and to-do edits', () =
   const remote = { waterGoal: 80, todos: [{ id: 1, text: 'Laundry', completed: true }] };
   assert.deepEqual(mergeUserState(base, base, remote), remote);
 });
+
+test('recovery deduplicates legacy transactions that received different backup IDs', () => {
+  const local = { expenseLogs: [{ id: 123, backupId: 'from-phone', amount: 12 }] };
+  const remote = { expenseLogs: [{ id: 123, backupId: 'from-desktop', amount: 12 }] };
+  assert.equal(mergeUserState(null, local, remote).expenseLogs.length, 1);
+});
+
+test('recovery keeps local-only logs and honors existing deletion records', () => {
+  const local = {
+    sleepLogs: [{ id: 123, hours: 8 }],
+    expenseLogs: [{ id: 1, backupId: 'deleted', amount: 7 }],
+    foodLogs: [{ id: 2, backupId: 'deleted-meal', cals: 500 }]
+  };
+  const remote = {
+    financeBackupDeletions: [{ backupId: 'deleted', type: 'expense' }],
+    mealBackupDeletions: [{ backupId: 'deleted-meal' }]
+  };
+  const merged = mergeUserState(null, local, remote);
+  assert.deepEqual(merged.sleepLogs, local.sleepLogs);
+  assert.deepEqual(merged.expenseLogs, []);
+  assert.deepEqual(merged.foodLogs, []);
+});
