@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 94713)
-Total output lines: 6346
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2480,7 +2477,378 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         context.drawImage(img,0,0,canvas.width,canvas.height);
         const encoded = canvas.toDataURL('image/jpeg',0.8);
         if (encoded.length > 1500000) throw new Error('Photo is too large');
-        if (version !== be…4713 tokens truncated…{
+        if (version !== beatyPhotoVersion) return;
+        beatyPhoto = encoded;
+        document.getElementById('beaty-photo-thumb').src = encoded;
+        document.getElementById('beaty-photo-preview').classList.remove('hidden');
+        status.textContent = 'Photo ready. Add optional details like portion size or ingredients, then Send.';
+      } catch (error) {
+        if (version === beatyPhotoVersion) status.textContent = 'Could not read this photo. Try a JPEG or PNG.';
+      } finally {
+        URL.revokeObjectURL(url);
+        if (version === beatyPhotoVersion) document.getElementById('talk-beaty-send').disabled = false;
+      }
+    }
+    async function sendBeatyChat(event) {
+      event.preventDefault();
+      if(beatyPending) return;
+      const input=document.getElementById('talk-beaty-input'), button=document.getElementById('talk-beaty-send');
+      const originalText=input.value.trim(), photo=beatyPhoto;
+      if(!originalText && !photo) return;
+      const question=originalText || 'Estimate the calories and macros in this meal.';
+      beatyConversation.push({role:'You',text:(photo?'📷 Meal photo — ':'')+question});
+      input.value=''; beatyPending=true; button.disabled=true; renderBeatyChat();
+      try {
+        const history=JSON.stringify(beatyConversation.slice(-6).map(m=>({role:m.role,text:m.text.slice(0,1500)})));
+        const response=await callGeminiStructuredJSON('You are Beaty, a friendly, playful heart habit coach. Answer nutrition, exercise and habit questions conversationally. Provide approximate calories with assumptions and ranges; ask for missing portions, body weight, intensity or duration as needed. Never log or modify anything. Do not give medical diagnoses or encourage harmful dieting. For meal photos, identify visible foods, estimate portions and calories, include protein, carbs and fat in grams and a total calorie range; ask about uncertain portions, cooking oils, sauces and leftovers. Do not assume the entire plate was eaten. Output JSON with boolean needsClarification and string reply only.',history,photo);
+        if(!response) throw new Error('Unable to get an answer. Please try again.');
+        beatyConversation.push({role:'Beaty',text:response.reply});
+        if(photo) removeBeatyPhoto();
+        beatyPending=false; renderBeatyChat();
+      } catch(error) {
+        beatyConversation.pop(); input.value=originalText; beatyPending=false; renderBeatyChat(error.message);
+      } finally { button.disabled=false; }
+    }
+
+    let weightChartInstance = null;
+
+    // =========================================================
+    // PROGRESSIVE MULTI-TIER EVOLVING BADGE CHAINS
+    // =========================================================
+    const BADGE_CHAINS = [
+      {
+        chainId: 'wealth',
+        title: 'Wealth Builder',
+        emoji: '💎',
+        getProgress: (s) => (s.bankAccounts || []).reduce((sum, a) => sum + (a.balance || 0), 0),
+        formatVal: (v) => '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 }),
+        tiers: [
+          { id: 'wealth_10k', name: '10k Nest Egg', desc: 'Reach $10,000 in Net Worth', target: 10000, xpReward: 100 },
+          { id: 'wealth_50k', name: '50k Saver', desc: 'Reach $50,000 in Net Worth', target: 50000, xpReward: 200 },
+          { id: 'wealth_100k', name: '100k Club', desc: 'Achieve $100,000 Net Worth', target: 100000, xpReward: 350 },
+          { id: 'wealth_250k', name: '250k Mogul', desc: 'Achieve $250,000 Net Worth', target: 250000, xpReward: 500 },
+          { id: 'wealth_500k', name: 'Half-Millionaire', desc: 'Achieve $500,000 Net Worth', target: 500000, xpReward: 800 },
+          { id: 'wealth_1m', name: 'Millionaire Status', desc: 'Achieve $1,000,000 Net Worth', target: 1000000, xpReward: 1500 }
+        ]
+      },
+      {
+        chainId: 'streak',
+        title: 'Heart Streak',
+        emoji: '🔥',
+        getProgress: (s) => s.streak || 0,
+        formatVal: (v) => `${v}d`,
+        tiers: [
+          { id: 'streak_3', name: 'Spark of Consistency', desc: 'Fill Beaty\'s heart 3 days in a row', target: 3, xpReward: 100 },
+          { id: 'streak_7', name: 'Weekly Flame', desc: 'Maintain a 7-day heart streak', target: 7, xpReward: 200 },
+          { id: 'streak_14', name: 'Fortnight Fire', desc: 'Maintain a 14-day heart streak', target: 14, xpReward: 350 },
+          { id: 'streak_30', name: '30-Day Inferno', desc: 'Maintain a 30-day heart streak', target: 30, xpReward: 600 },
+          { id: 'streak_100', name: 'Centurion Heart', desc: 'Maintain a 100-day heart streak', target: 100, xpReward: 1200 },
+          { id: 'streak_365', name: 'Unstoppable Year', desc: 'Maintain a 365-day heart streak', target: 365, xpReward: 3000 }
+        ]
+      },
+      {
+        chainId: 'tasks',
+        title: 'Task Crusher',
+        emoji: '🎯',
+        getProgress: (s) => (s.todos || []).filter(t => t.completed).length,
+        formatVal: (v) => `${v} tasks`,
+        tiers: [
+          { id: 'task_5', name: 'Task Starter', desc: 'Complete 5 to-do tasks', target: 5, xpReward: 75 },
+          { id: 'task_25', name: 'Task Crusher', desc: 'Complete 25 to-do tasks', target: 25, xpReward: 150 },
+          { id: 'task_50', name: 'Productivity Pro', desc: 'Complete 50 to-do tasks', target: 50, xpReward: 300 },
+          { id: 'task_100', name: 'Execution Master', desc: 'Complete 100 to-do tasks', target: 100, xpReward: 500 },
+          { id: 'task_250', name: 'Relentless Finisher', desc: 'Complete 250 to-do tasks', target: 250, xpReward: 1000 }
+        ]
+      },
+      {
+        chainId: 'workouts',
+        title: 'Workout Warrior',
+        emoji: '💪',
+        getProgress: (s) => (s.workouts || []).length,
+        formatVal: (v) => `${v} workouts`,
+        tiers: [
+          { id: 'workout_3', name: 'Active Spark', desc: 'Log 3 total workouts', target: 3, xpReward: 100 },
+          { id: 'workout_10', name: 'Gym Regular', desc: 'Log 10 total workouts', target: 10, xpReward: 200 },
+          { id: 'workout_25', name: 'Workout Warrior', desc: 'Log 25 total workouts', target: 25, xpReward: 350 },
+          { id: 'workout_50', name: 'Iron Athlete', desc: 'Log 50 total workouts', target: 50, xpReward: 600 },
+          { id: 'workout_100', name: '100 Club Beast', desc: 'Log 100 total workouts', target: 100, xpReward: 1200 }
+        ]
+      },
+      {
+        chainId: 'water',
+        title: 'Hydration Hero',
+        emoji: '🌊',
+        getProgress: (s) => s.waterGoalDaysCount || 0,
+        formatVal: (v) => `${v} days`,
+        tiers: [
+          { id: 'water_1', name: 'First Wave', desc: 'Hit your daily water goal', target: 1, xpReward: 75 },
+          { id: 'water_7', name: 'Hydration Hero', desc: 'Hit daily water goal 7 times', target: 7, xpReward: 175 },
+          { id: 'water_30', name: 'Aqua Master', desc: 'Hit daily water goal 30 times', target: 30, xpReward: 400 },
+          { id: 'water_100', name: 'Oceanic Discipline', desc: 'Hit daily water goal 100 times', target: 100, xpReward: 900 }
+        ]
+      },
+      {
+        chainId: 'sleep',
+        title: 'Circadian Sync',
+        emoji: '🌙',
+        getProgress: (s) => (s.sleepLogs || []).filter(l => l.hours >= (s.sleepGoals?.duration || 8)).length,
+        formatVal: (v) => `${v} nights`,
+        tiers: [
+          { id: 'sleep_1', name: 'Rested Mind', desc: 'Log 1 night meeting target hours', target: 1, xpReward: 75 },
+          { id: 'sleep_7', name: 'Circadian Sync', desc: 'Log 7 nights meeting target hours', target: 7, xpReward: 200 },
+          { id: 'sleep_30', name: 'REM Champion', desc: 'Log 30 nights meeting target hours', target: 30, xpReward: 450 },
+          { id: 'sleep_100', name: 'Dream Architect', desc: 'Log 100 nights meeting target hours', target: 100, xpReward: 1000 }
+        ]
+      },
+      {
+        chainId: 'screentime',
+        title: 'Digital Balance',
+        emoji: '🧘',
+        getProgress: (s) => (s.screenTime || []).filter(st => (st.totalMins || st.mins) <= (s.screenTimeLimitMins || 180)).length,
+        formatVal: (v) => `${v} days`,
+        tiers: [
+          { id: 'st_1', name: 'Mindful Day', desc: 'Stay under screen time limit 1 day', target: 1, xpReward: 75 },
+          { id: 'st_7', name: 'Digital Balance', desc: 'Stay under screen time limit 7 days', target: 7, xpReward: 200 },
+          { id: 'st_30', name: 'Focus Monk', desc: 'Stay under screen time limit 30 days', target: 30, xpReward: 450 },
+          { id: 'st_100', name: 'Offline Legend', desc: 'Stay under screen time limit 100 days', target: 100, xpReward: 1000 }
+        ]
+      },
+      {
+        chainId: 'travel',
+        title: 'Globe Trotter',
+        emoji: '✈️',
+        getProgress: (s) => {
+          const checked = (s.travel || []).filter(t => t.done).length;
+          const prefilled = (s.travelBuckets || []).reduce((sum, b) => sum + (b.startingCount || 0), 0);
+          return checked + prefilled;
+        },
+        formatVal: (v) => `${v} spots`,
+        tiers: [
+          { id: 'travel_2', name: 'Weekend Explorer', desc: 'Reach 2 travel milestones', target: 2, xpReward: 100 },
+          { id: 'travel_5', name: 'Pathfinder', desc: 'Reach 5 travel milestones', target: 5, xpReward: 200 },
+          { id: 'travel_15', name: 'Globe Trotter', desc: 'Reach 15 travel milestones', target: 15, xpReward: 400 },
+          { id: 'travel_30', name: 'World Voyager', desc: 'Reach 30 travel milestones', target: 30, xpReward: 850 }
+        ]
+      }
+    ];
+
+    // =========================================================
+    // FOOD, EXERCISE & EXPENSES BANK ENGINE
+    // =========================================================
+    function saveToFoodBank(item) {
+      if (!item || !item.name) return;
+      if (!state.banks) state.banks = { food: [], exercise: [], expenses: [] };
+      const cleanName = item.name.replace(/^\d+x\s+/i, '').trim();
+      const idx = state.banks.food.findIndex(f => f.name.toLowerCase() === cleanName.toLowerCase());
+      if (idx >= 0) {
+        state.banks.food[idx].cals = item.cals;
+        state.banks.food[idx].p = item.p || 0;
+        state.banks.food[idx].c = item.c || 0;
+        state.banks.food[idx].f = item.f || 0;
+        state.banks.food[idx].mealType = item.mealType || state.banks.food[idx].mealType || 'Lunch';
+        state.banks.food[idx].useCount = (state.banks.food[idx].useCount || 1) + 1;
+      } else {
+        state.banks.food.unshift({
+          id: 'bf_' + Date.now() + Math.floor(Math.random() * 100),
+          name: cleanName,
+          mealType: item.mealType || 'Lunch',
+          cals: parseInt(item.cals) || 0,
+          p: parseInt(item.p) || 0,
+          c: parseInt(item.c) || 0,
+          f: parseInt(item.f) || 0,
+          useCount: 1
+        });
+      }
+    }
+
+    function saveToExerciseBank(item) {
+      if (!item || !item.name) return;
+      if (!state.banks) state.banks = { food: [], exercise: [], expenses: [] };
+      const cleanName = item.name.trim();
+      const idx = state.banks.exercise.findIndex(e => e.name.toLowerCase() === cleanName.toLowerCase());
+      if (idx >= 0) {
+        state.banks.exercise[idx].mins = item.mins;
+        state.banks.exercise[idx].cals = item.cals;
+        state.banks.exercise[idx].useCount = (state.banks.exercise[idx].useCount || 1) + 1;
+      } else {
+        state.banks.exercise.unshift({
+          id: 'be_' + Date.now() + Math.floor(Math.random() * 100),
+          name: cleanName,
+          mins: parseInt(item.mins) || 30,
+          cals: parseInt(item.cals) || 200,
+          useCount: 1
+        });
+      }
+    }
+
+    function saveToExpenseBank(item) {
+      if (!item || !item.desc) return;
+      if (!state.banks) state.banks = { food: [], exercise: [], expenses: [] };
+      const cleanDesc = item.desc.trim();
+      const idx = state.banks.expenses.findIndex(x => x.desc.toLowerCase() === cleanDesc.toLowerCase());
+      if (idx >= 0) {
+        state.banks.expenses[idx].amount = parseFloat(item.amount) || 0;
+        if (item.merchant) state.banks.expenses[idx].merchant = item.merchant;
+        state.banks.expenses[idx].bucketId = item.bucketId || state.banks.expenses[idx].bucketId;
+        state.banks.expenses[idx].bucketName = item.bucketName || state.banks.expenses[idx].bucketName;
+        state.banks.expenses[idx].useCount = (state.banks.expenses[idx].useCount || 1) + 1;
+      } else {
+        state.banks.expenses.unshift({
+          id: 'bx_' + Date.now() + Math.floor(Math.random() * 100),
+          desc: cleanDesc,
+          merchant: item.merchant || '',
+          amount: parseFloat(item.amount) || 0,
+          bucketId: item.bucketId || '',
+          bucketName: item.bucketName || 'General',
+          useCount: 1
+        });
+      }
+    }
+
+    function addManualFoodBankItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('bank-food-name').value.trim();
+      const cals = parseInt(document.getElementById('bank-food-cals').value) || 0;
+      const p = parseInt(document.getElementById('bank-food-p').value) || 0;
+      const c = parseInt(document.getElementById('bank-food-c').value) || 0;
+      const f = parseInt(document.getElementById('bank-food-f').value) || 0;
+      if (!name) return;
+      saveToFoodBank({ name, mealType: 'Lunch', cals, p, c, f });
+      document.getElementById('bank-food-name').value = '';
+      document.getElementById('bank-food-cals').value = '';
+      document.getElementById('bank-food-p').value = '';
+      document.getElementById('bank-food-c').value = '';
+      document.getElementById('bank-food-f').value = '';
+      saveState();
+      showToast(`🥗 Saved "${name}" to Food Bank!`, 'success');
+    }
+
+    function addManualExerciseBankItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('bank-ex-name').value.trim();
+      const mins = parseInt(document.getElementById('bank-ex-mins').value) || 30;
+      const cals = parseInt(document.getElementById('bank-ex-cals').value) || 200;
+      if (!name) return;
+      saveToExerciseBank({ name, mins, cals });
+      document.getElementById('bank-ex-name').value = '';
+      document.getElementById('bank-ex-mins').value = '';
+      document.getElementById('bank-ex-cals').value = '';
+      saveState();
+      showToast(`🏋️ Saved "${name}" to Exercise Bank!`, 'success');
+    }
+
+    function addManualExpenseBankItem(e) {
+      e.preventDefault();
+      const desc = document.getElementById('bank-exp-name').value.trim();
+      const amount = parseFloat(document.getElementById('bank-exp-amount').value) || 0;
+      const bucketId = document.getElementById('bank-exp-bucket').value;
+      const bucket = state.budgetBuckets.find(b => b.id === bucketId);
+      if (!desc) return;
+      saveToExpenseBank({
+        desc,
+        amount,
+        bucketId: bucket ? bucket.id : '',
+        bucketName: bucket ? bucket.name : 'General'
+      });
+      document.getElementById('bank-exp-name').value = '';
+      document.getElementById('bank-exp-amount').value = '';
+      saveState();
+      showToast(`🧾 Saved "${desc}" to Expenses Bank!`, 'success');
+    }
+
+    function quickLogFromFoodBank(bankId) {
+      const item = (state.banks.food || []).find(f => f.id === bankId);
+      if (!item) return;
+      commitInstantFoodDirect(item.name, item.mealType || 'Lunch', item.cals, item.p, item.c, item.f);
+    }
+
+    function deleteFoodBankItem(bankId) {
+      state.banks.food = (state.banks.food || []).filter(f => f.id !== bankId);
+      saveState();
+    }
+
+    function quickLogFromExerciseBank(bankId) {
+      const item = (state.banks.exercise || []).find(e => e.id === bankId);
+      if (!item) return;
+      commitInstantWorkoutDirect(item.name, item.mins, item.cals);
+    }
+
+    function deleteExerciseBankItem(bankId) {
+      state.banks.exercise = (state.banks.exercise || []).filter(e => e.id !== bankId);
+      saveState();
+    }
+
+    function quickLogFromExpenseBank(bankId) {
+      const item = (state.banks.expenses || []).find(x => x.id === bankId);
+      if (!item) return;
+
+      let bucket = state.budgetBuckets.find(b => b.id === item.bucketId) || state.budgetBuckets[0];
+      if (!bucket) {
+        showToast("Create a Budget Bucket in Finance first before logging expenses!", 'warn');
+        switchTab('finance');
+        return;
+      }
+
+      const account = state.bankAccounts.find(a => a.id === bucket.accountId);
+      bucket.currentAmount = (bucket.currentAmount || 0) - item.amount;
+      if (account) account.balance = (account.balance || 0) - item.amount;
+
+      const expEntry = {
+        id: nextTransactionId(),
+        desc: item.desc,
+        merchant: item.merchant || '',
+        amount: item.amount,
+        bucketId: bucket.id,
+        bucketName: bucket.name,
+        accountName: account ? account.name : 'Unassigned'
+      };
+      state.expenseLogs.unshift(expEntry);
+      item.useCount = (item.useCount || 1) + 1;
+
+      if (bucket.currentAmount < 0) {
+        adjustBeatyHeart(-15, "Overspent budget bucket!", 'worried');
+      }
+
+      saveState();
+      showToast(`🧾 Logged -$${item.amount.toFixed(2)} for "${item.desc}" (${bucket.name})!`, 'info');
+    }
+
+    function deleteExpenseBankItem(bankId) {
+      state.banks.expenses = (state.banks.expenses || []).filter(x => x.id !== bankId);
+      saveState();
+    }
+
+    function renderBanksUI() {
+      const foodList = state.banks?.food || [];
+      const exList = state.banks?.exercise || [];
+      const expList = state.banks?.expenses || [];
+
+      const fCount = document.getElementById('footer-food-count');
+      const eCount = document.getElementById('footer-ex-count');
+      const xCount = document.getElementById('footer-exp-count');
+      if (fCount) fCount.textContent = foodList.length;
+      if (eCount) eCount.textContent = exList.length;
+      if (xCount) xCount.textContent = expList.length;
+
+      // Populate Expense Bank bucket dropdown
+      const bankExpBktSelect = document.getElementById('bank-exp-bucket');
+      if (bankExpBktSelect) {
+        bankExpBktSelect.innerHTML = state.budgetBuckets.length > 0
+          ? state.budgetBuckets.map(b => `<option value="${b.id}">${b.name}</option>`).join('')
+          : `<option value="">No Buckets Yet</option>`;
+      }
+
+      // Render Food Bank Grid
+      const foodGrid = document.getElementById('bank-food-grid');
+      if (foodGrid) {
+        const q = (document.getElementById('search-bank-food')?.value || '').toLowerCase();
+        const sort = document.getElementById('sort-bank-food')?.value || 'used';
+        let filtered = foodList.filter(f => f.name.toLowerCase().includes(q));
+        if (sort === 'alpha') filtered.sort((a, b) => a.name.localeCompare(b.name));
+        else if (sort === 'cals') filtered.sort((a, b) => b.cals - a.cals);
+        else filtered.sort((a, b) => (b.useCount || 1) - (a.useCount || 1));
+
+        if (filtered.length === 0) {
           foodGrid.innerHTML = `<div class="col-span-full p-6 text-center text-xs text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-2xl">No saved foods yet. Log any meal in Nutrition or save one above!</div>`;
         } else {
           foodGrid.innerHTML = filtered.map(f => `
