@@ -1,5 +1,5 @@
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const identity = item => item && typeof item === 'object' ? String(item.backupId ?? item.id ?? '') : '';
+const identity = item => item && typeof item === 'object' ? String(item.id ?? item.backupId ?? '') : '';
 const additive = new Set(['xp', 'todayWater', 'dailyHeartFill', 'balance', 'currentAmount']);
 
 function mergeArray(base, local, remote, path) {
@@ -63,8 +63,10 @@ export function mergeUserState(base, local, remote) {
   if (!base) {
     const recovered = { ...remote };
     for (const key of Object.keys(local)) {
-      if (key !== 'bankAccounts' && key !== 'budgetBuckets' && Array.isArray(local[key]) && Array.isArray(remote[key])) {
-        recovered[key] = mergeArray([], local[key], remote[key], key);
+      if (key !== 'bankAccounts' && key !== 'budgetBuckets' && Array.isArray(local[key])) {
+        recovered[key] = mergeArray([], local[key], Array.isArray(remote[key]) ? remote[key] : [], key);
+      } else if (!(key in remote)) {
+        recovered[key] = local[key];
       }
     }
     for (const key of ['foodHistory', 'customLogs', 'banks']) {
@@ -76,6 +78,15 @@ export function mergeUserState(base, local, remote) {
           }
         }
       }
+    }
+    const deletedFinanceIds = new Set((recovered.financeBackupDeletions || []).map(item => item.backupId));
+    const deletedMealIds = new Set((recovered.mealBackupDeletions || []).map(item => item.backupId));
+    for (const key of ['incomeLogs', 'expenseLogs']) {
+      recovered[key] = (recovered[key] || []).filter(item => !deletedFinanceIds.has(item.backupId));
+    }
+    recovered.foodLogs = (recovered.foodLogs || []).filter(item => !deletedMealIds.has(item.backupId));
+    for (const day of Object.keys(recovered.foodHistory || {})) {
+      recovered.foodHistory[day] = recovered.foodHistory[day].filter(item => !deletedMealIds.has(item.backupId));
     }
     return recovered;
   }
