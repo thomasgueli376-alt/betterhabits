@@ -2,6 +2,19 @@ const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const identity = item => item && typeof item === 'object' ? String(item.id ?? item.backupId ?? '') : '';
 const additive = new Set(['xp', 'todayWater', 'dailyHeartFill', 'balance', 'currentAmount', 'useCount']);
 
+function mergeWater(base, local, remote, merged) {
+  if (!('todayWater' in merged)) return merged;
+  const day = merged.lastWaterDate;
+  if (local?.lastWaterDate !== remote?.lastWaterDate && day) {
+    const source = local?.lastWaterDate === day ? local : remote;
+    merged.todayWater = source?.todayWater;
+  } else if (base && day && base.lastWaterDate !== day && local?.lastWaterDate === day && remote?.lastWaterDate === day) {
+    merged.todayWater = Number(local.todayWater || 0) + Number(remote.todayWater || 0);
+  }
+  merged.todayWater = Number.isFinite(merged.todayWater) ? Math.max(0, merged.todayWater) : 0;
+  return merged;
+}
+
 function mergeArray(base, local, remote, path) {
   const items = [...base, ...local, ...remote];
   if (items.every(item => identity(item))) {
@@ -52,14 +65,14 @@ export function mergeValue(base, local, remote, path = '') {
   if (base === undefined) return remote;
   if (additive.has(path) && typeof base === 'number' && typeof local === 'number' && typeof remote === 'number') {
     const next = remote + local - base;
-    return path === 'dailyHeartFill' ? Math.max(0, Math.min(100, next)) : next;
+    return path === 'dailyHeartFill' ? Math.max(0, Math.min(100, next)) : path === 'todayWater' ? Math.max(0, next) : next;
   }
   return local;
 }
 
 export function mergeUserState(base, local, remote) {
-  if (!remote) return local;
-  if (!local) return remote;
+  if (!remote) return mergeWater(base, local, remote, { ...local });
+  if (!local) return mergeWater(base, local, remote, { ...remote });
   if (!base) {
     const recovered = { ...remote };
     for (const key of Object.keys(local)) {
@@ -88,7 +101,7 @@ export function mergeUserState(base, local, remote) {
     for (const day of Object.keys(recovered.foodHistory || {})) {
       recovered.foodHistory[day] = recovered.foodHistory[day].filter(item => !deletedMealIds.has(item.backupId));
     }
-    return recovered;
+    return mergeWater(base, local, remote, recovered);
   }
-  return mergeValue(base, local, remote);
+  return mergeWater(base, local, remote, mergeValue(base, local, remote));
 }

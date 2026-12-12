@@ -2059,6 +2059,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           const merged = await stateSyncRequest('POST', { base, local: local || remote.state });
           const pendingState = pendingInitialSave ? JSON.parse(JSON.stringify(state)) : null;
           state = { ...state, habitProtection: { holidayChanges: [], vacationChanges: [], vacations: [] }, noTransactionDays: [], hydrationDays: [], taskDays: [], nutritionGoalHistory: {}, waterRewardLedger: null, ...merged.state };
+          state.todayWater = Math.max(0, Number(state.todayWater) || 0);
           if (pendingState) {
             state = pendingState;
             rememberCloudBase(local || initialState);
@@ -2111,6 +2112,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           cloudRevision = result.revision;
           if (JSON.stringify(state) === JSON.stringify(snapshot)) {
             state = { ...state, ...result.state };
+            state.todayWater = Math.max(0, Number(state.todayWater) || 0);
             localStorage.setItem('good_habits_state', JSON.stringify(state));
             rememberCloudBase(result.state);
             updateUI();
@@ -3331,6 +3333,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         try {
           const parsed = JSON.parse(saved);
           state = { ...state, ...parsed };
+          state.todayWater = Math.max(0, Number(state.todayWater) || 0);
         } catch (e) {
           console.error("Failed to parse state", e);
         }

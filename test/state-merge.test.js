@@ -90,3 +90,24 @@ test('merges other record collections and repeated bank uses independently', () 
   assert.equal(merged.todos[0].text, 'Laundry');
   assert.equal(merged.banks.food[0].useCount, 3);
 });
+
+test('a water reset on one device cannot create negative daily intake', () => {
+  const base = { lastWaterDate: '12/12/2026', todayWater: 40 };
+  const phone = { lastWaterDate: '12/12/2026', todayWater: 0 };
+  const desktop = { lastWaterDate: '12/12/2026', todayWater: 16 };
+  assert.equal(mergeUserState(base, phone, desktop).todayWater, 0);
+});
+
+test('water from the previous day is excluded after a midnight reset', () => {
+  const base = { lastWaterDate: '12/11/2026', todayWater: 64 };
+  const today = { lastWaterDate: '12/12/2026', todayWater: 8 };
+  assert.equal(mergeUserState(base, today, base).todayWater, 8);
+  assert.equal(mergeUserState(base, base, today).todayWater, 8);
+  assert.equal(mergeUserState(base, today, { lastWaterDate: '12/12/2026', todayWater: 16 }).todayWater, 24);
+});
+
+test('repairs an existing negative water total on recovery and subsequent sync', () => {
+  const broken = { lastWaterDate: '12/12/2026', todayWater: -24 };
+  assert.equal(mergeUserState(null, broken, broken).todayWater, 0);
+  assert.equal(mergeUserState(broken, broken, broken).todayWater, 0);
+});
