@@ -10,7 +10,9 @@ function summary(state, updatedAt) {
   const calories = meals.reduce((sum, meal) => sum + (Number(meal.cals) || 0), 0);
   const calorieGoal = Number(state.macroGoals?.cals) || 2000;
   const waterGoal = Number(state.waterGoal) || 64;
-  const weight = Array.isArray(state.weightLogs) ? state.weightLogs.at(-1) : null;
+  const weights = Array.isArray(state.weightLogs) ? state.weightLogs : [];
+  const weight = weights.at(-1);
+  const activeTasks = tasks.filter(task => !task.completed || task.isRecurring);
   return {
     day: state.lastActiveDate || null,
     updatedAt,
@@ -19,9 +21,32 @@ function summary(state, updatedAt) {
     level: Math.max(1, Number(state.level) || 1),
     calories: { consumed: calories, goal: calorieGoal },
     water: { ounces: Math.max(0, Number(state.todayWater) || 0), goal: waterGoal },
-    tasks: { remaining: tasks.filter(task => !task.completed).length },
+    tasks: {
+      remaining: tasks.filter(task => !task.completed).length,
+      items: activeTasks.map(task => ({
+        id: task.id,
+        text: String(task.text || '').slice(0, 120),
+        completed: Boolean(task.completed),
+        isRecurring: Boolean(task.isRecurring),
+        recurrence: task.recurrence || null,
+        resetDay: task.resetDay ?? null,
+        completedAt: task.completedAt || null,
+        completedDate: task.completedDate || null
+      }))
+    },
     goals: goals.filter(goal => !goal.completed).slice(0, 2).map(goal => String(goal.text || '').slice(0, 80)),
-    weight: weight && Number(weight.weight || weight.value) || null
+    weight: {
+      current: weight && Number(weight.weight || weight.value) || null,
+      target: Number(state.weightTarget) || null,
+      start: Number(state.weightGoalStart) || null,
+      direction: state.weightGoalType === 'gain' ? 'gain' : 'loss',
+      previous: weights.length > 1 ? Number(weights.at(-2).weight) || null : null
+    },
+    buckets: (Array.isArray(state.budgetBuckets) ? state.budgetBuckets : []).map(bucket => ({
+      name: String(bucket.name || '').slice(0, 60),
+      balance: Number(bucket.currentAmount) || 0,
+      investment: Boolean(bucket.isInvestment)
+    }))
   };
 }
 
@@ -51,7 +76,7 @@ export default async function handler(req, res) {
       const token = req.headers['x-widget-token'];
       const match = /^wh1\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i.exec(token);
       if (!match) return res.status(401).json({ error: 'Widget connection is invalid.' });
-      const rows = await database(`user_data?user_id=eq.${match[1]}&select=app_state,updated_at`);
+      const rows = await database(`user_data?user_id=eq.${match[1]}&select=app_state,finance_state,updated_at`);
       const row = rows[0];
       const stored = row?.app_state?.widgetAccess?.hash;
       const candidate = Buffer.from(sha256(token));
@@ -59,7 +84,11 @@ export default async function handler(req, res) {
           !timingSafeEqual(candidate, Buffer.from(stored))) {
         return res.status(401).json({ error: 'Widget connection expired. Reconnect in Settings.' });
       }
-      return res.json(summary(row.app_state, row.updated_at));
+      const state = row.finance_state ? {
+        ...row.app_state,
+        budgetBuckets: row.finance_state.budgetBuckets || row.app_state.budgetBuckets
+      } : row.app_state;
+      return res.json(summary(state, row.updated_at));
     }
 
     const userId = await authenticate(req);

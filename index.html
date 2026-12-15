@@ -521,7 +521,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       <details class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm" ontoggle="if(this.open) refreshWidgetConnection()">
         <summary class="cursor-pointer font-bold text-indigo-700">Home Screen widget</summary>
         <div class="space-y-3 mt-4 text-sm">
-          <p>See Beaty's heart, streak, calories, water, tasks and goals from your iPhone Home Screen with Scriptable.</p>
+          <p>Connect your iPhone Home Screen widgets for finance, weight and calories, and to-dos. Your existing overview widget can be removed from the Home Screen.</p>
           <p id="widget-connection-status" role="status" aria-live="polite">Sign in to connect your widget.</p>
           <div class="flex flex-wrap gap-2">
             <button type="button" onclick="createWidgetConnection()" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Create connection code</button>
@@ -532,9 +532,13 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             <input id="widget-connection-code" type="text" readonly aria-label="Widget connection code" class="w-full border rounded-xl p-2 font-mono text-xs">
             <button type="button" onclick="copyWidgetCode()" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy code</button>
           </div>
-          <button type="button" onclick="copyWidgetScript()" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy Scriptable script</button>
-          <p><a href="/good-habits-widget.js" target="_blank" rel="noopener" class="text-indigo-700 underline font-bold">Open the Scriptable widget script</a></p>
-          <p class="text-slate-600">Install Scriptable, create a script, paste the linked code and run it once to enter your connection code. Add a Scriptable widget to your Home Screen and select that script. Medium size shows your goals.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="copyWidgetScript('overview')" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy overview script</button>
+            <button type="button" onclick="copyWidgetScript('finance')" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy finance script</button>
+            <button type="button" onclick="copyWidgetScript('weight')" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy weight script</button>
+            <button type="button" onclick="copyWidgetScript('todo')" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy to-do script</button>
+          </div>
+          <p class="text-slate-600">Make a separate script in Scriptable for each widget. Your existing connection code is shared across the scripts, so you do not need to create a new one. Run each script once to preview it. On your Home Screen add a Scriptable widget, then long-press it and choose Edit Widget to select the script. A large finance widget holds up to 16 buckets. If you have more, add another and set its Widget Parameter to 2. The Scriptable “Add to Home Screen” shortcut creates an icon, not a widget.</p>
         </div>
       </details>
       <details id="financial-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
@@ -714,6 +718,13 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             </form>
           </div>
         </div>
+
+        <form id="form-weight-target" class="flex flex-wrap items-center gap-2 mb-4 text-sm">
+          <label for="weight-target-input" class="font-bold text-slate-700">Target weight</label>
+          <input type="number" min="1" max="1500" step="0.1" id="weight-target-input" placeholder="lbs" required class="w-24 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+          <button type="submit" class="bg-indigo-600 text-white font-bold px-3 py-1.5 rounded-xl">Save target</button>
+          <span id="weight-goal-progress" class="text-slate-600 font-semibold" aria-live="polite"></span>
+        </form>
 
         <div class="relative w-full h-64">
           <canvas id="weightCalorieChart"></canvas>
@@ -2064,14 +2075,16 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       }
     }
 
-    async function copyWidgetScript() {
+    async function copyWidgetScript(kind) {
+      const scripts = { overview: '/good-habits-widget.js', finance: '/good-habits-finance-widget.js', weight: '/good-habits-weight-widget.js', todo: '/good-habits-todo-widget.js' };
+      if (!Object.hasOwn(scripts, kind)) return;
       try {
-        const response = await fetch('/good-habits-widget.js');
+        const response = await fetch(scripts[kind]);
         if (!response.ok) throw new Error('Script unavailable.');
         await navigator.clipboard.writeText(await response.text());
-        showToast('Script copied. Paste it into a new Scriptable script.', 'success');
+        showToast(`${kind} script copied. Paste it into a new Scriptable script.`, 'success');
       } catch (error) {
-        showToast('Open the script link and copy its contents.', 'info');
+        showToast('Copying failed. Try again from Safari.', 'info');
       }
     }
 
@@ -2293,6 +2306,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       sleepGoals: { bedtime: '22:30', waketime: '06:30', duration: 8.0 },
       sleepLogs: [],
       weightLogs: [],
+      weightTarget: null,
+      weightGoalStart: null,
       incomeLogs: [],
       expenseLogs: [],
       weightGoalType: 'loss',
@@ -3690,6 +3705,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       document.getElementById('form-sleep').addEventListener('submit', logSleep);
 
       document.getElementById('form-log-weight').addEventListener('submit', logWeight);
+      document.getElementById('form-weight-target').addEventListener('submit', saveWeightTarget);
       document.getElementById('btn-edit-st-limit').addEventListener('click', updateScreenTimeLimit);
       document.getElementById('btn-create-travel-bucket').addEventListener('click', openCreateTravelBucketModal);
       document.getElementById('btn-edit-exercise-goals').addEventListener('click', updateExerciseGoals);
@@ -5473,6 +5489,18 @@ Return ONLY valid JSON:
     }
 
     // --- WEIGHT & CHART LOGIC ---
+    function saveWeightTarget(e) {
+      e.preventDefault();
+      const target = Number(document.getElementById('weight-target-input').value);
+      const current = Number(state.weightLogs.at(-1)?.weight);
+      if (!Number.isFinite(target) || target <= 0 || target > 1500 ||
+          (current > 0 && target === current)) return;
+      state.weightTarget = target;
+      state.weightGoalStart = current > 0 ? current : null;
+      state.weightGoalType = current > 0 ? (target < current ? 'loss' : 'gain') : document.getElementById('weight-goal-type').value;
+      saveState();
+    }
+
     function logWeight(e) {
       e.preventDefault();
       const val = parseFloat(document.getElementById('weight-input').value);
@@ -5491,6 +5519,7 @@ Return ONLY valid JSON:
       if (progressBonus) earnedXP += 30;
 
       state.weightLogs.push({ id: Date.now(), date: dateStr, weight: val, xpEarned: earnedXP });
+      if (state.weightTarget && !state.weightGoalStart) state.weightGoalStart = val;
       document.getElementById('weight-input').value = '';
 
       const aiWeightInput = document.getElementById('ai-ex-weight');
@@ -5917,6 +5946,15 @@ Return ONLY valid JSON:
 
       const latestWeight = state.weightLogs.length > 0 ? state.weightLogs[state.weightLogs.length - 1].weight : null;
       document.getElementById('dash-weight').textContent = latestWeight ? `${latestWeight} lbs` : '-- lbs';
+      document.getElementById('weight-goal-type').value = state.weightGoalType || 'loss';
+      document.getElementById('weight-target-input').value = state.weightTarget || '';
+      const weightProgress = document.getElementById('weight-goal-progress');
+      if (state.weightTarget && latestWeight && state.weightGoalStart && state.weightGoalStart !== state.weightTarget) {
+        const covered = (state.weightGoalStart - latestWeight) / (state.weightGoalStart - state.weightTarget);
+        weightProgress.textContent = `${Math.max(0, Math.min(100, Math.round(covered * 100)))}% toward ${state.weightTarget} lbs`;
+      } else {
+        weightProgress.textContent = state.weightTarget ? `Target ${state.weightTarget} lbs` : 'Set a target for your weight widget';
+      }
 
       const aiWeightInput = document.getElementById('ai-ex-weight');
       if (aiWeightInput && latestWeight) aiWeightInput.value = valOr(latestWeight, 175);

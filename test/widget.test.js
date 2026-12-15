@@ -6,12 +6,16 @@ test('widget connection reads a limited snapshot and can be revoked', async () =
   const userId = '11111111-1111-4111-8111-111111111111';
   const row = {
     updated_at: '2026-12-14T12:00:00.000Z',
+    finance_state: { budgetBuckets: [{ name: 'Groceries', currentAmount: 150.25 }] },
     app_state: {
       lastActiveDate: '12/14/2026', dailyHeartFill: 70, streak: 4,
       foodLogs: [{ cals: 450 }], macroGoals: { cals: 2100 },
       todayWater: 16, waterGoal: 64,
       todos: [{ completed: false }, { completed: true }],
       longTermGoals: [{ text: 'Walk every day', completed: false }],
+      weightLogs: [{ weight: 237 }, { weight: 235.7 }],
+      weightTarget: 215, weightGoalStart: 237,
+      budgetBuckets: [{ name: 'Old balance', currentAmount: 125 }],
       expenseLogs: [{ amount: 100, description: 'Private transaction' }]
     }
   };
@@ -51,6 +55,10 @@ test('widget connection reads a limited snapshot and can be revoked', async () =
     assert.equal(snapshot.body.calories.consumed, 450);
     assert.equal(snapshot.body.tasks.remaining, 1);
     assert.deepEqual(snapshot.body.goals, ['Walk every day']);
+    assert.deepEqual(snapshot.body.buckets, [{ name: 'Groceries', balance: 150.25, investment: false }]);
+    assert.equal(snapshot.body.weight.current, 235.7);
+    assert.equal(snapshot.body.weight.target, 215);
+    assert.equal(snapshot.body.tasks.items.length, 1);
     assert.equal(JSON.stringify(snapshot.body).includes('Private transaction'), false);
     assert.match(snapshot.headers['Cache-Control'], /no-store/);
 
