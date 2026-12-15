@@ -89,7 +89,7 @@
     element('weekly').addEventListener('change', event => run(async () => {
       const enabled = event.target.checked;
       await request('weekly', { enabled });
-      return enabled ? 'Weekly meal backup enabled.' : 'Weekly meal backup paused.';
+      return enabled ? 'Daily midnight meal backup enabled.' : 'Daily midnight meal backup paused.';
     }));
     element('now').addEventListener('click', () => run(async () => {
       message('Saving your latest meals…');

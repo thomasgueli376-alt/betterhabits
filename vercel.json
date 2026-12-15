@@ -1,5 +1,6 @@
 {
   "crons": [
-    { "path": "/api/finance-backup-weekly", "schedule": "0 14 * * 0" }
+    { "path": "/api/finance-backup-weekly", "schedule": "0 4 * * *" },
+    { "path": "/api/finance-backup-midnight", "schedule": "0 5 * * *" }
   ]
 }

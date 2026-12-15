@@ -73,7 +73,7 @@ export default async function handler(req, res) {
       await database(`meal_backups?user_id=eq.${userId}`, {
         method: 'PATCH', headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ weekly_enabled: enabled,
-          last_status: enabled ? 'Weekly meal backup enabled' : 'Weekly meal backup paused' })
+          last_status: enabled ? 'Daily midnight meal backup enabled' : 'Daily midnight meal backup paused' })
       });
       return res.json({ weeklyEnabled: enabled });
     }

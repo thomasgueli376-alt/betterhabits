@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       const enabled = req.body?.enabled === true;
       await database(`financial_backups?user_id=eq.${userId}`, {
         method: 'PATCH', headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ weekly_enabled: enabled, last_status: enabled ? 'Weekly backup enabled' : 'Weekly backup paused' })
+        body: JSON.stringify({ weekly_enabled: enabled, last_status: enabled ? 'Daily midnight backup enabled' : 'Daily midnight backup paused' })
       });
       return res.json({ weeklyEnabled: enabled });
     }
