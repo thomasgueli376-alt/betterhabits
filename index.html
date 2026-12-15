@@ -532,6 +532,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
             <input id="widget-connection-code" type="text" readonly aria-label="Widget connection code" class="w-full border rounded-xl p-2 font-mono text-xs">
             <button type="button" onclick="copyWidgetCode()" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy code</button>
           </div>
+          <button type="button" onclick="copyWidgetScript()" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy Scriptable script</button>
           <p><a href="/good-habits-widget.js" target="_blank" rel="noopener" class="text-indigo-700 underline font-bold">Open the Scriptable widget script</a></p>
           <p class="text-slate-600">Install Scriptable, create a script, paste the linked code and run it once to enter your connection code. Add a Scriptable widget to your Home Screen and select that script. Medium size shows your goals.</p>
         </div>
@@ -2060,6 +2061,17 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       } catch (error) {
         document.getElementById('widget-connection-code').select();
         showToast('Select and copy the code above.', 'info');
+      }
+    }
+
+    async function copyWidgetScript() {
+      try {
+        const response = await fetch('/good-habits-widget.js');
+        if (!response.ok) throw new Error('Script unavailable.');
+        await navigator.clipboard.writeText(await response.text());
+        showToast('Script copied. Paste it into a new Scriptable script.', 'success');
+      } catch (error) {
+        showToast('Open the script link and copy its contents.', 'info');
       }
     }
 
