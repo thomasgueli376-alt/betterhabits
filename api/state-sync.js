@@ -33,6 +33,10 @@ export default async function handler(req, res) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const row = await read(userId);
       const state = mergeUserState(base, local, row?.app_state || null);
+      // Widget credentials are managed by the widget endpoint. A stale device
+      // must never restore a revoked credential while syncing its app state.
+      if (row?.app_state?.widgetAccess) state.widgetAccess = row.app_state.widgetAccess;
+      else delete state.widgetAccess;
       const finance = { bankAccounts: state.bankAccounts || [], budgetBuckets: state.budgetBuckets || [] };
       const revision = new Date().toISOString();
       if (!row) {

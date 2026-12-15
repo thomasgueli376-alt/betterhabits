@@ -518,6 +518,24 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     <section id="settings" class="tab-content space-y-6">
       <div class="bg-white border border-slate-200 rounded-2xl p-5"><h1 class="text-2xl font-extrabold">Settings</h1><p class="text-sm text-slate-500 mt-1">Your streak protection and Google Sheets backups.</p></div>
       <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-4"><div class="space-y-3"><h2 class="font-bold text-lg">Streak protection</h2><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="holiday-protection" onchange="changeProtection('holiday',this.checked)"> Protect U.S. federal holidays (actual and observed)</label><label class="flex gap-2 items-center text-sm"><input type="checkbox" id="vacation-protection" onchange="changeProtection('vacation',this.checked)"> Enable vacation days</label><p class="text-xs text-slate-500">Protection preserves streaks without adding a day. Settings apply from today forward; past protected days remain protected.</p><div class="flex flex-wrap gap-2 items-center"><input type="date" id="vacation-date" class="border rounded-lg p-2 text-sm"><button onclick="addVacationDay()" class="bg-indigo-600 text-white rounded-lg px-3 py-2 text-sm font-bold">Protect date</button><span id="vacation-remaining" class="text-xs font-bold"></span></div><div id="vacation-list" class="flex flex-wrap gap-2"></div><div id="protection-status" class="text-xs text-indigo-600 font-bold"></div></div></div>
+      <details class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm" ontoggle="if(this.open) refreshWidgetConnection()">
+        <summary class="cursor-pointer font-bold text-indigo-700">Home Screen widget</summary>
+        <div class="space-y-3 mt-4 text-sm">
+          <p>See Beaty's heart, streak, calories, water, tasks and goals from your iPhone Home Screen with Scriptable.</p>
+          <p id="widget-connection-status" role="status" aria-live="polite">Sign in to connect your widget.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="createWidgetConnection()" class="bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">Create connection code</button>
+            <button type="button" onclick="revokeWidgetConnection()" class="border border-rose-300 text-rose-700 font-bold px-4 py-2 rounded-xl">Disconnect widget</button>
+          </div>
+          <div id="widget-code-box" class="hidden space-y-2">
+            <p class="font-semibold">Copy this code now. Creating another code disconnects the previous widget.</p>
+            <input id="widget-connection-code" type="text" readonly aria-label="Widget connection code" class="w-full border rounded-xl p-2 font-mono text-xs">
+            <button type="button" onclick="copyWidgetCode()" class="border border-slate-300 font-bold px-4 py-2 rounded-xl">Copy code</button>
+          </div>
+          <p><a href="/good-habits-widget.js" target="_blank" rel="noopener" class="text-indigo-700 underline font-bold">Open the Scriptable widget script</a></p>
+          <p class="text-slate-600">Install Scriptable, create a script, paste the linked code and run it once to enter your connection code. Add a Scriptable widget to your Home Screen and select that script. Medium size shows your goals.</p>
+        </div>
+      </details>
       <details id="financial-backup-settings" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
         <summary class="cursor-pointer font-bold text-indigo-700">Finance backup</summary>
         <div class="space-y-4 mt-4 text-sm">
@@ -1989,6 +2007,60 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Sync temporarily unavailable.');
       return result;
+    }
+
+    async function widgetConnectionRequest(method) {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) throw new Error('Sign in to connect your widget.');
+      const response = await fetch('/api/widget', {
+        method,
+        headers: { Authorization: `Bearer ${session.access_token}` }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Widget connection unavailable.');
+      return result;
+    }
+
+    async function refreshWidgetConnection() {
+      const status = document.getElementById('widget-connection-status');
+      if (!status) return;
+      try {
+        const result = await widgetConnectionRequest('GET');
+        status.textContent = result.connected ? 'Connected. Your widget can read your overview.' : 'No widget connected yet.';
+      } catch (error) { status.textContent = error.message; }
+    }
+
+    async function createWidgetConnection() {
+      const status = document.getElementById('widget-connection-status');
+      status.textContent = 'Creating connection…';
+      try {
+        const result = await widgetConnectionRequest('POST');
+        document.getElementById('widget-connection-code').value = result.token;
+        document.getElementById('widget-code-box').classList.remove('hidden');
+        status.textContent = 'Connected. Copy the new code into Scriptable.';
+      } catch (error) { status.textContent = error.message; }
+    }
+
+    async function revokeWidgetConnection() {
+      const status = document.getElementById('widget-connection-status');
+      try {
+        await widgetConnectionRequest('DELETE');
+        document.getElementById('widget-connection-code').value = '';
+        document.getElementById('widget-code-box').classList.add('hidden');
+        status.textContent = 'Widget disconnected.';
+      } catch (error) { status.textContent = error.message; }
+    }
+
+    async function copyWidgetCode() {
+      const code = document.getElementById('widget-connection-code').value;
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast('Widget code copied. Paste it in Scriptable.', 'success');
+      } catch (error) {
+        document.getElementById('widget-connection-code').select();
+        showToast('Select and copy the code above.', 'info');
+      }
     }
 
     function rememberCloudBase(value) {
