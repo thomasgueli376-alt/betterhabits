@@ -4,12 +4,12 @@
 const endpoint = 'https://betterhabits-beta.vercel.app/api/widget';
 const keyName = 'GoodHabitsWidgetConnection';
 
-if (!Keychain.contains(keyName) && !config.runsInWidget) {
+if (!config.runsInWidget) {
   const prompt = new Alert();
-  prompt.title = 'Connect Good Habits';
+  prompt.title = Keychain.contains(keyName) ? 'Update Good Habits connection' : 'Connect Good Habits';
   prompt.message = 'Paste the connection code from Good Habits Settings.';
-  prompt.addTextField('Connection code');
-  prompt.addAction('Connect');
+  prompt.addSecureTextField('Connection code');
+  prompt.addAction('Save code');
   prompt.addCancelAction('Cancel');
   if (await prompt.present() === 0) {
     const code = prompt.textFieldValue(0).trim();
