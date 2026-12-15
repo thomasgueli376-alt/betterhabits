@@ -15,8 +15,8 @@ if (!config.runsInWidget && !Keychain.contains(tokenKey)) {
 }
 
 const widget = new ListWidget();
-widget.backgroundColor = new Color('#2d4b67');
-widget.setPadding(14, 17, 14, 17);
+widget.backgroundColor = new Color('#e9f0ff');
+widget.setPadding(11, 14, 10, 14);
 widget.url = appUrl;
 widget.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 
@@ -48,14 +48,14 @@ function dueAgain(task, now) {
 const header = widget.addStack();
 header.centerAlignContent();
 try {
-  header.addImage(await new Request(`${appUrl}beaty-widget-todo.png`).loadImage()).imageSize = new Size(54, 54);
-} catch (error) { line(header, '📋❤️', 24, '#ffffff'); }
-header.addSpacer(8);
+  header.addImage(await new Request(`${appUrl}beaty-widget-todo.png`).loadImage()).imageSize = new Size(38, 38);
+} catch (error) { line(header, '📋❤️', 24, '#203455'); }
+header.addSpacer(6);
 const title = header.addStack();
 title.layoutVertically();
-line(title, 'To-do with Beaty', 17, '#ffffff', true);
-line(title, 'One task at a time', 11, '#c5e7fb');
-widget.addSpacer(8);
+line(title, config.widgetFamily === 'small' ? 'To-do' : 'To-do with Beaty', 16, '#203455', true);
+if (config.widgetFamily !== 'small') line(title, 'One task at a time', 10, '#4966a1');
+widget.addSpacer(6);
 
 try {
   if (!Keychain.contains(tokenKey)) throw new Error('Run this script to connect.');
@@ -66,16 +66,16 @@ try {
   if (request.response.statusCode !== 200) throw new Error(data.error || 'Reconnect in Settings.');
   const now = new Date();
   const tasks = (data.tasks.items || []).filter(task => dueAgain(task, now)).sort((a, b) => Number(b.id) - Number(a.id));
-  const limit = config.widgetFamily === 'large' ? 9 : config.widgetFamily === 'small' ? 2 : 4;
-  if (!tasks.length) line(widget, 'All caught up! Beaty approves. ✨', 13, '#ffffff', true);
+  const limit = config.widgetFamily === 'large' ? 10 : config.widgetFamily === 'small' ? 2 : 5;
+  if (!tasks.length) line(widget, 'All caught up! Beaty approves. ✨', 13, '#203455', true);
   for (const task of tasks.slice(0, limit)) {
-    line(widget, `□  ${task.text}`, 13, '#ffffff');
-    widget.addSpacer(config.widgetFamily === 'large' ? 7 : 4);
+    line(widget, `□  ${task.text}`, 12, '#203455');
+    widget.addSpacer(config.widgetFamily === 'large' ? 6 : 3);
   }
-  if (tasks.length > limit) line(widget, `+${tasks.length - limit} more waiting for you`, 11, '#c5e7fb');
-  else if (tasks.length) line(widget, `${tasks.length} to go. You’ve got this!`, 11, '#c5e7fb');
+  if (tasks.length > limit) line(widget, `+${tasks.length - limit} more waiting for you`, 10, '#4966a1');
+  else if (tasks.length && tasks.length < limit) line(widget, `${tasks.length} to go. You’ve got this!`, 10, '#4966a1');
 } catch (error) {
-  line(widget, error.message || 'Open Good Habits to reconnect.', 12, '#ffffff');
+  line(widget, error.message || 'Open Good Habits to reconnect.', 12, '#203455');
 }
 
 if (config.runsInWidget) Script.setWidget(widget);

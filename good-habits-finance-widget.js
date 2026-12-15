@@ -16,8 +16,8 @@ if (!config.runsInWidget && !Keychain.contains(tokenKey)) {
 }
 
 const widget = new ListWidget();
-widget.backgroundColor = new Color('#0b5947');
-widget.setPadding(14, 16, 13, 16);
+widget.backgroundColor = new Color('#09614c');
+widget.setPadding(8, 12, 8, 12);
 widget.url = appUrl;
 widget.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 
@@ -33,14 +33,14 @@ const header = widget.addStack();
 header.centerAlignContent();
 try {
   const avatar = await new Request(`${appUrl}beaty-widget-finance.png`).loadImage();
-  header.addImage(avatar).imageSize = new Size(50, 50);
+  header.addImage(avatar).imageSize = new Size(32, 32);
 } catch (error) { label(header, '💼❤️', 25, '#ffffff'); }
-header.addSpacer(9);
+header.addSpacer(6);
 const title = header.addStack();
 title.layoutVertically();
-label(title, 'Your buckets', 18, '#ffffff', true);
-label(title, 'Beaty has the books 📒', 11, '#f8d67c');
-widget.addSpacer(6);
+label(title, 'Your buckets', 16, '#ffffff', true);
+label(title, 'Beaty’s got your back', 10, '#c9f1db');
+widget.addSpacer(4);
 
 try {
   if (!Keychain.contains(tokenKey)) throw new Error('Run this script to connect.');
@@ -54,26 +54,29 @@ try {
     label(widget, 'Set up buckets in Finance to see them here.', 12, '#ffffff');
   } else {
     const large = config.widgetFamily === 'large';
-    const count = large ? 16 : config.widgetFamily === 'small' ? 2 : 6;
+    const small = config.widgetFamily === 'small';
+    const count = large ? 18 : small ? 4 : 12;
     const page = Math.max(1, Number(args.widgetParameter) || 1);
     const start = (page - 1) * count;
     const shown = buckets.slice(start, start + count);
     if (!shown.length) throw new Error('No buckets on this page. Clear Widget Parameter.');
     const columns = widget.addStack();
-    const midpoint = Math.ceil(shown.length / 2);
-    for (const part of [shown.slice(0, midpoint), shown.slice(midpoint)]) {
+    const columnCount = small ? 1 : 3;
+    const rows = Math.ceil(shown.length / columnCount);
+    for (let index = 0; index < columnCount; index++) {
+      if (index) columns.addSpacer();
       const column = columns.addStack();
       column.layoutVertically();
+      column.size = new Size(small ? 122 : 94, 0);
+      const part = shown.slice(index * rows, (index + 1) * rows);
       for (const bucket of part) {
-        const name = bucket.name.length > 15 ? bucket.name.slice(0, 14) + '…' : bucket.name;
-        label(column, `${bucket.investment ? '◆ ' : ''}${name}`, 11, '#ddf6eb');
-        label(column, Number(bucket.balance).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), 13, bucket.balance < 0 ? '#ffc7bf' : '#ffffff', true);
-        column.addSpacer(large ? 5 : 2);
+        const name = bucket.name.length > 13 ? bucket.name.slice(0, 12) + '…' : bucket.name;
+        label(column, name, 9, '#c9f1db');
+        label(column, Number(bucket.balance).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), 10, bucket.balance < 0 ? '#ffc7bf' : '#ffffff', true);
+        if (large) column.addSpacer(5);
       }
-      columns.addSpacer(large ? 15 : 8);
     }
-    if (buckets.length > start + count) label(widget, `Page ${page} • ${buckets.length - start - count} more buckets`, 10, '#f8d67c');
-    else if (large) label(widget, 'Every dollar has a job. You’ve got this.', 11, '#f8d67c');
+    if (buckets.length > start + count) label(widget, `+${buckets.length - start - count} more • page ${page + 1}`, 10, '#f7d77a');
   }
 } catch (error) {
   label(widget, error.message || 'Open Good Habits to reconnect.', 12, '#ffffff');
