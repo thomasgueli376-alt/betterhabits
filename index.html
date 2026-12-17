@@ -1423,12 +1423,14 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
         <form id="form-travel" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
           <input type="text" id="travel-input" placeholder="e.g. PNC Park, Yankee Stadium, Acadia National Park" required class="sm:col-span-1 bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 text-sm">
-          <select id="travel-bucket-select" class="bg-slate-50 border border-slate-200 px-3 py-2.5 rounded-xl text-slate-800 focus:outline-none focus:border-indigo-500 text-sm font-medium">
-            <option value="general">General Travel</option>
-          </select>
           <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 font-bold px-5 py-2.5 rounded-xl text-white transition text-sm flex items-center justify-center gap-2 shadow-sm">
             <i class="fa-solid fa-plus"></i> Add Destination
           </button>
+          <fieldset class="sm:col-span-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <legend class="px-1 text-xs font-bold text-slate-700">Count toward these buckets</legend>
+            <div id="travel-bucket-options" class="flex flex-wrap gap-x-4 gap-y-2"></div>
+            <p class="text-xs text-slate-500 mt-2">Leave all unchecked for General Travel.</p>
+          </fieldset>
         </form>
 
         <ul id="travel-list" class="space-y-2"></ul>
@@ -5251,18 +5253,41 @@ Return ONLY valid JSON:
 
     function deleteTravelBucket(bucketId) {
       state.travelBuckets = state.travelBuckets.filter(b => b.id !== bucketId);
-      state.travel = state.travel.map(t => t.bucketId === bucketId ? { ...t, bucketId: 'general' } : t);
+      state.travel = state.travel.map(t => {
+        const bucketIds = travelItemBucketIds(t).filter(id => id !== bucketId);
+        return { ...t, bucketIds, bucketId: bucketIds[0] || 'general' };
+      });
       saveState();
+    }
+
+    function travelItemBucketIds(item) {
+      return Array.isArray(item.bucketIds)
+        ? item.bucketIds
+        : item.bucketId && item.bucketId !== 'general' ? [item.bucketId] : [];
     }
 
     function addTravelGoal(e) {
       e.preventDefault();
       const input = document.getElementById('travel-input');
-      const bucketId = document.getElementById('travel-bucket-select').value;
+      const bucketIds = Array.from(document.querySelectorAll('#travel-bucket-options input:checked'), checkbox => checkbox.value);
       if (!state.travel) state.travel = [];
-      state.travel.push({ id: Date.now(), text: input.value, done: false, bucketId, xpEarned: 0 });
+      state.travel.push({ id: Date.now(), text: input.value, done: false, bucketId: bucketIds[0] || 'general', bucketIds, xpEarned: 0 });
       input.value = '';
+      document.querySelectorAll('#travel-bucket-options input:checked').forEach(checkbox => { checkbox.checked = false; });
       saveState();
+    }
+
+    function setTravelItemBucket(itemId, bucketId, checked) {
+      const item = state.travel.find(t => t.id === itemId);
+      if (!item) return;
+      const bucketIds = travelItemBucketIds(item).filter(id => id !== bucketId);
+      if (checked) bucketIds.push(bucketId);
+      item.bucketIds = bucketIds;
+      item.bucketId = bucketIds[0] || 'general';
+      saveState();
+      const details = Array.from(document.querySelectorAll('#travel-list details'))
+        .find(element => Number(element.dataset.itemId) === itemId);
+      if (details) details.open = true;
     }
 
     function toggleTravel(id) {
@@ -6025,8 +6050,8 @@ Return ONLY valid JSON:
       if (!state.travel) state.travel = [];
 
       document.getElementById('travel-buckets-grid').innerHTML = state.travelBuckets.map(b => {
-        const checkedItems = state.travel.filter(t => t.bucketId === b.id && t.done).length;
-        const totalItems = state.travel.filter(t => t.bucketId === b.id).length;
+        const checkedItems = state.travel.filter(t => t.done && travelItemBucketIds(t).includes(b.id)).length;
+        const totalItems = state.travel.filter(t => travelItemBucketIds(t).includes(b.id)).length;
         const startCount = b.startingCount || 0;
         const combinedDone = startCount + checkedItems;
         const bPct = Math.min(100, Math.round((combinedDone / b.target) * 100));
@@ -6052,15 +6077,23 @@ Return ONLY valid JSON:
         `;
       }).join('');
 
-      document.getElementById('travel-bucket-select').innerHTML = `<option value="general">General Travel</option>` + state.travelBuckets.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+      document.getElementById('travel-bucket-options').innerHTML = state.travelBuckets.map(b =>
+        `<label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" value="${b.id}" class="w-4 h-4 accent-indigo-600"><span>${htmlEscape(b.name)}</span></label>`
+      ).join('');
 
       document.getElementById('travel-list').innerHTML = state.travel.map(t => {
-        const bMatch = state.travelBuckets.find(b => b.id === t.bucketId);
-        const bName = bMatch ? bMatch.name : 'General';
+        const bucketIds = travelItemBucketIds(t);
+        const bucketNames = state.travelBuckets.filter(b => bucketIds.includes(b.id)).map(b => b.name);
+        const bucketOptions = state.travelBuckets.map(b =>
+          `<label class="inline-flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" ${bucketIds.includes(b.id) ? 'checked' : ''} onchange="setTravelItemBucket(${t.id}, '${b.id}', this.checked)" class="w-4 h-4 accent-indigo-600">${htmlEscape(b.name)}</label>`
+        ).join('');
         return `
-          <li class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
-            <div class="flex items-center gap-3"><input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTravel(${t.id})" class="w-4 h-4 accent-indigo-600 rounded cursor-pointer"><span class="${t.done ? 'line-through text-slate-400' : 'text-slate-800 font-bold'}">${t.text}</span><span class="text-[10px] bg-indigo-50 text-indigo-600 font-bold px-2 py-0.5 rounded-md border border-indigo-200">${bName}</span></div>
-            <button onclick="deleteTravelItem(${t.id})" class="text-xs text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
+          <li class="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-3"><input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTravel(${t.id})" aria-label="Complete ${htmlEscape(t.text)}" class="w-4 h-4 accent-indigo-600 rounded cursor-pointer"><span class="${t.done ? 'line-through text-slate-400' : 'text-slate-800 font-bold'}">${htmlEscape(t.text)}</span><span class="text-[10px] bg-indigo-50 text-indigo-600 font-bold px-2 py-0.5 rounded-md border border-indigo-200">${htmlEscape(bucketNames.join(', ') || 'General')}</span></div>
+              <button onclick="deleteTravelItem(${t.id})" aria-label="Delete ${htmlEscape(t.text)}" class="text-xs text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button>
+            </div>
+            <details data-item-id="${t.id}" class="mt-2 text-xs"><summary class="cursor-pointer text-indigo-700 font-semibold">Edit buckets</summary><div class="flex flex-wrap gap-x-4 gap-y-2 pt-2">${bucketOptions}</div></details>
           </li>
         `;
       }).join('');
