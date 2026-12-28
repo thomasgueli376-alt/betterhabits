@@ -2627,7 +2627,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       const selected = activeBeatyLook().id;
       document.getElementById('beaty-look-options').innerHTML = BEATY_LOOKS.map(look => {
         const locked = wins < look.days;
-        return `<button type="button" onclick="selectBeatyLook('${look.id}')" ${locked ? 'disabled' : ''} aria-pressed="${!locked && selected === look.id}" class="rounded-lg border px-3 py-1.5 text-xs font-bold ${locked ? 'bg-slate-50 border-slate-200 text-slate-400' : selected === look.id ? 'bg-rose-100 border-rose-300 text-rose-800' : 'bg-white border-slate-200 text-slate-700'}">${look.icon} ${look.label}${locked ? ` · ${look.days} days` : ''}</button>`;
+        return `<button type="button" onclick="selectBeatyLook('${look.id}')" ${locked ? 'disabled' : ''} aria-pressed="${!locked && selected === look.id}" class="rounded-lg border px-3 py-1.5 text-xs font-bold ${locked ? 'bg-slate-50 border-slate-200 text-slate-400' : selected === look.id ? 'bg-rose-100 border-rose-300 text-rose-800' : 'bg-white border-slate-200 text-slate-700'}">${look.icon} ${look.label}${locked ? ` · ${look.days} ${look.days === 1 ? 'day' : 'days'}` : ''}</button>`;
       }).join('');
     }
     let beatyConversation = [];
