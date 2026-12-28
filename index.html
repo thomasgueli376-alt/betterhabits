@@ -3291,7 +3291,12 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     }
 
     function lockBeatyHeartIfReady() {
-      if (state.dailyHeartFull || state.dailyHeartFill < 100 || beatyDailyChecklist().filter(item => item.done).length < 3) return;
+      if (state.dailyHeartFull) return;
+      if (beatyDailyChecklist().filter(item => item.done).length < 3) {
+        state.dailyHeartFill = Math.min(state.dailyHeartFill || 0, 99);
+        return;
+      }
+      if (state.dailyHeartFill < 100) return;
       state.dailyHeartFull = true;
       state.streak = (state.streak || 0) + 1;
       evaluateBadges(true);
