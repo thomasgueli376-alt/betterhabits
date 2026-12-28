@@ -993,6 +993,11 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     <section id="finance" class="tab-content space-y-6">
       <div class="category-streaks flex flex-wrap gap-2"><div class="category-streak-chip"><span aria-hidden="true">🔥</span><span>Finance streak</span><strong id="streak-finance">0 days</strong></div></div>
       <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2"><label for="no-transactions-today" class="flex items-start gap-3 cursor-pointer font-bold text-sm"><input type="checkbox" id="no-transactions-today" onchange="toggleNoTransactions(this.checked)" class="w-5 h-5 mt-0.5 shrink-0"> <span>I logged all my transactions today</span></label><p class="text-xs text-slate-500">Check this off once you’ve logged your income and expenses, or if you had none today. A no-transaction day counts toward your finance streak.</p><p id="no-transactions-status" class="text-xs font-bold text-indigo-600" aria-live="polite"></p></div>
+      <div class="bg-white border border-emerald-200 rounded-2xl p-4 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-extrabold text-emerald-800">🏅 Weekly budget achievement</h3><span id="weekly-budget-wins" class="text-xs font-bold text-emerald-700"></span></div>
+        <p id="weekly-budget-status" class="text-sm font-semibold text-slate-600" aria-live="polite"></p>
+        <p class="text-xs text-slate-500">Monday–Sunday. Finish the week with every non-investment bucket at $0 or above. Log a transaction or confirm that you logged everything that week. The badge is awarded after the week ends.</p>
+      </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-sm">
           <div class="flex items-center justify-between mb-4">
@@ -1467,7 +1472,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           </div>
           <div class="text-right">
             <span class="text-xs font-bold text-slate-500">Total Tiers Unlocked:</span>
-            <span class="text-lg font-extrabold text-amber-500 ml-1" id="badges-unlocked-count">0 / 38</span>
+            <span class="text-lg font-extrabold text-amber-500 ml-1" id="badges-unlocked-count">0 / 41</span>
           </div>
         </div>
 
@@ -2302,6 +2307,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       lastActiveDate: null,
       bankAccounts: [],
       budgetBuckets: [],
+      budgetWeekResults: {},
       bucketSync2026: false,
       banks: {
         food: [],
@@ -2427,6 +2433,37 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       saveState();
     }
     function logDay(entry) { return localDay(new Date(Number(entry.id))); }
+    function weekStartDay(day = localDay()) {
+      const date = new Date(`${day}T12:00:00`);
+      date.setDate(date.getDate() - (date.getDay() + 6) % 7);
+      return localDay(date);
+    }
+    function hasFinanceActivity(week) {
+      const end = nextDay(week, 7);
+      if ((state.noTransactionDays || []).some(day => day >= week && day < end)) return true;
+      return [...(state.expenseLogs || []), ...(state.incomeLogs || [])].some(item => {
+        const day = item.backupDate || logDay(item);
+        return day >= week && day < end;
+      });
+    }
+    function finishBudgetWeek(week) {
+      state.budgetWeekResults ||= {};
+      if (Object.hasOwn(state.budgetWeekResults, week)) return;
+      const spendingBuckets = (state.budgetBuckets || []).filter(bucket => !bucket.isInvestment);
+      state.budgetWeekResults[week] = spendingBuckets.length > 0 && hasFinanceActivity(week)
+        && spendingBuckets.every(bucket => Number(bucket.currentAmount || 0) >= 0);
+      evaluateBadges(true);
+    }
+    function renderWeeklyBudget() {
+      const spendingBuckets = (state.budgetBuckets || []).filter(bucket => !bucket.isInvestment);
+      const belowZero = spendingBuckets.filter(bucket => Number(bucket.currentAmount || 0) < 0);
+      document.getElementById('weekly-budget-status').textContent = !spendingBuckets.length
+        ? 'Create a non-investment bucket to start this achievement.'
+        : belowZero.length ? `${belowZero.length} spending ${belowZero.length === 1 ? 'bucket is' : 'buckets are'} below $0.`
+        : 'All spending buckets are at $0 or above this week.';
+      const wins = Object.values(state.budgetWeekResults || {}).filter(Boolean).length;
+      document.getElementById('weekly-budget-wins').textContent = `${wins} ${wins === 1 ? 'week' : 'weeks'} on budget`;
+    }
     function nextTransactionId() {
       let id = Date.now();
       const used = new Set([...(state.incomeLogs || []), ...(state.expenseLogs || [])].map(item => item.id));
@@ -2747,6 +2784,18 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           { id: 'streak_30', name: '30-Day Inferno', desc: 'Maintain a 30-day heart streak', target: 30, xpReward: 600 },
           { id: 'streak_100', name: 'Centurion Heart', desc: 'Maintain a 100-day heart streak', target: 100, xpReward: 1200 },
           { id: 'streak_365', name: 'Unstoppable Year', desc: 'Maintain a 365-day heart streak', target: 365, xpReward: 3000 }
+        ]
+      },
+      {
+        chainId: 'weeklyBudget',
+        title: 'On Budget',
+        emoji: '🏅',
+        getProgress: (s) => Object.values(s.budgetWeekResults || {}).filter(Boolean).length,
+        formatVal: (v) => `${v} ${v === 1 ? 'week' : 'weeks'}`,
+        tiers: [
+          { id: 'budget_week_1', name: 'Budget Keeper', desc: 'Finish 1 week within your spending limit', target: 1, xpReward: 100 },
+          { id: 'budget_week_4', name: 'Steady Spender', desc: 'Finish 4 weeks within your spending limit', target: 4, xpReward: 250 },
+          { id: 'budget_week_12', name: 'Budget Champion', desc: 'Finish 12 weeks within your spending limit', target: 12, xpReward: 500 }
         ]
       },
       {
@@ -3486,6 +3535,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         });
 
         const previous = localDay(new Date(prevDate));
+        if (weekStartDay(previous) < weekStartDay()) finishBudgetWeek(weekStartDay(previous));
         if ((!state.dailyHeartFull && !isProtectedDay(previous)) || !allDaysProtected(nextDay(previous, 1), localDay())) state.streak = 0;
 
         state.dailyHeartFill = 0;
@@ -3537,6 +3587,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       if (!Array.isArray(state.budgetBuckets)) state.budgetBuckets = [];
       if (!Array.isArray(state.incomeLogs)) state.incomeLogs = [];
       if (!Array.isArray(state.expenseLogs)) state.expenseLogs = [];
+      if (!state.budgetWeekResults || typeof state.budgetWeekResults !== 'object') state.budgetWeekResults = {};
       if (!Array.isArray(state.foodLogs)) state.foodLogs = [];
       if (!state.foodHistory) state.foodHistory = {};
       if (!state.banks) state.banks = { food: [], exercise: [], expenses: [] };
@@ -6049,6 +6100,7 @@ Return ONLY valid JSON:
     // MASTER UI RENDER
     // =========================================================
     function updateUI() {
+      renderWeeklyBudget();
       renderBeatyDay();
       renderHabitStreaks();
       document.getElementById('user-level').textContent = state.level;
