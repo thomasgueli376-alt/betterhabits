@@ -639,6 +639,24 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       </div>
     </div>
 
+    <section class="bg-white border border-rose-100 rounded-2xl p-4 sm:p-5 shadow-sm" aria-labelledby="beaty-day-title">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 id="beaty-day-title" class="text-base font-extrabold text-slate-900">Beaty's day</h2>
+          <p id="beaty-day-progress" class="text-xs text-slate-500">Your habits today</p>
+        </div>
+        <span id="beaty-day-count" class="text-sm font-black text-rose-600" aria-live="polite">0 / 4</span>
+      </div>
+      <div id="beaty-day-checklist" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+      <div class="border-t border-slate-100 mt-4 pt-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="text-xs font-extrabold text-slate-700">Beaty's looks</h3>
+          <span id="beaty-look-progress" class="text-xs text-slate-500"></span>
+        </div>
+        <div id="beaty-look-options" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div class="bg-white border border-slate-200/80 p-5 rounded-2xl shadow-sm flex items-center justify-between">
@@ -2170,6 +2188,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         ensureFinanceBackupIds();
         ensureMealBackupIds();
         checkDailyMidnightResets();
+        updateBeatyDailyWin();
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
         window.beatyCloudReadyUser = currentUser?.id;
@@ -2273,6 +2292,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       noTransactionDays: [],
       hydrationDays: [],
       taskDays: [],
+      beatyWinDays: [],
+      beatyLook: null,
       dailyHeartFill: 0,
       dailyHeartFull: false,
       tempBeatyReaction: null,
@@ -2545,6 +2566,69 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         button.textContent=day+(day>today?' ×':''); button.disabled=day<=today; button.onclick=()=>cancelVacationDay(day); return button;
       }));
       document.getElementById('protection-status').textContent=isProtectedDay(today)?'Today is protected. You can still log habits.':'';
+    }
+
+    const BEATY_LOOKS = [
+      { id: 'classic', label: 'Classic', days: 0, icon: '❤️' },
+      { id: 'scarf', label: 'Scarf', days: 1, icon: '🧣' },
+      { id: 'star', label: 'Star', days: 3, icon: '⭐' },
+      { id: 'medal', label: 'Medal', days: 7, icon: '🏅' }
+    ];
+
+    function beatyDailyChecklist() {
+      const today = localDay();
+      const completedTodo = (state.todos || []).some(todo => todo.completed &&
+        (todo.completedDate === state.lastActiveDate ||
+          (todo.completedAt && localDay(new Date(todo.completedAt)) === today)));
+      return [
+        { label: 'Log a meal', done: (state.foodLogs || []).length > 0, tab: 'food', icon: '🥗' },
+        { label: 'Hit water goal', done: Number(state.todayWater) >= Number(state.waterGoal || 64), tab: 'wellness', icon: '💧' },
+        { label: 'Move today', done: (state.workouts || []).some(workout => logDay(workout) === today), tab: 'exercise', icon: '🏃' },
+        { label: 'Finish a to-do', done: completedTodo, tab: 'todo', icon: '✅' }
+      ];
+    }
+
+    function updateBeatyDailyWin() {
+      state.beatyWinDays ||= [];
+      const today = localDay();
+      const complete = beatyDailyChecklist().filter(item => item.done).length >= 3;
+      state.beatyWinDays = state.beatyWinDays.filter(day => day !== today);
+      if (complete) state.beatyWinDays.push(today);
+    }
+
+    function activeBeatyLook() {
+      const wins = (state.beatyWinDays || []).length;
+      const unlocked = BEATY_LOOKS.filter(look => wins >= look.days);
+      return unlocked.find(look => look.id === state.beatyLook) || unlocked[unlocked.length - 1];
+    }
+
+    function selectBeatyLook(id) {
+      const look = BEATY_LOOKS.find(option => option.id === id);
+      if (!look || (state.beatyWinDays || []).length < look.days) return;
+      state.beatyLook = id;
+      saveState();
+    }
+
+    function renderBeatyDay() {
+      const checklist = beatyDailyChecklist();
+      const complete = checklist.filter(item => item.done).length;
+      document.getElementById('beaty-day-count').textContent = `${complete} / ${checklist.length}`;
+      document.getElementById('beaty-day-progress').textContent = complete >= 3
+        ? 'A day toward a new look for Beaty!'
+        : `${3 - complete} more ${3 - complete === 1 ? 'habit' : 'habits'} for a day toward Beaty's next look`;
+      document.getElementById('beaty-day-checklist').innerHTML = checklist.map(item =>
+        `<button type="button" onclick="switchTab('${item.tab}')" class="text-left rounded-xl border px-3 py-2 text-xs font-bold ${item.done ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'}"><span aria-hidden="true">${item.done ? '✓' : item.icon}</span> ${item.label}</button>`
+      ).join('');
+      const wins = (state.beatyWinDays || []).length;
+      const next = BEATY_LOOKS.find(look => wins < look.days);
+      document.getElementById('beaty-look-progress').textContent = next
+        ? `${wins} days earned · ${next.days - wins} to ${next.label}`
+        : `${wins} days earned · all looks unlocked`;
+      const selected = activeBeatyLook().id;
+      document.getElementById('beaty-look-options').innerHTML = BEATY_LOOKS.map(look => {
+        const locked = wins < look.days;
+        return `<button type="button" onclick="selectBeatyLook('${look.id}')" ${locked ? 'disabled' : ''} aria-pressed="${!locked && selected === look.id}" class="rounded-lg border px-3 py-1.5 text-xs font-bold ${locked ? 'bg-slate-50 border-slate-200 text-slate-400' : selected === look.id ? 'bg-rose-100 border-rose-300 text-rose-800' : 'bg-white border-slate-200 text-slate-700'}">${look.icon} ${look.label}${locked ? ` · ${look.days} days` : ''}</button>`;
+      }).join('');
     }
     let beatyConversation = [];
     let beatyPending = false;
@@ -3068,6 +3152,14 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     // =========================================================
     let svgUidCounter = 0;
 
+    function beatyLookAccent() {
+      const look = activeBeatyLook().id;
+      if (look === 'scarf') return '<path d="M25 68 Q50 78 75 68" fill="none" stroke="#0f766e" stroke-width="6" stroke-linecap="round"/><path d="M66 72 71 87" stroke="#0f766e" stroke-width="6" stroke-linecap="round"/>';
+      if (look === 'star') return '<path d="m75 57 2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8Z" fill="#fbbf24" stroke="#b45309" stroke-width="1.5"/>';
+      if (look === 'medal') return '<path d="M42 65 47 75 51 71 55 75 61 65" fill="none" stroke="#3b82f6" stroke-width="5" stroke-linejoin="round"/><circle cx="51" cy="78" r="8" fill="#fbbf24" stroke="#a16207" stroke-width="2"/><path d="m51 73 1.5 3 3.3.5-2.4 2.4.6 3.3-3-1.5-3 1.5.6-3.3-2.4-2.4 3.3-.5Z" fill="#fff7d6"/>';
+      return '';
+    }
+
     function getBeatyAvatarSVG(sizeClass = "w-10 h-10", overrideMood = null, extraClass = "") {
       svgUidCounter++;
       const uid = `beaty_clip_${svgUidCounter}`;
@@ -3143,6 +3235,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
           <path d="M50 88.5L43.8 82.8C22.6 63.6 8.5 50.8 8.5 35C8.5 22.2 18.5 12.2 31.3 12.2C38.5 12.2 45.4 15.6 50 20.8C54.6 15.6 61.5 12.2 68.7 12.2C81.5 12.2 91.5 22.2 91.5 35C91.5 50.8 77.4 63.6 56.2 82.8L50 88.5Z" fill="none" stroke="${fillPct >= 100 ? '#be123c' : '#f43f5e'}" stroke-width="3"/>
           ${faceMarkup}
           ${seasonalBeatyAccessory()}
+          ${beatyLookAccent()}
         </svg>
       `;
     }
@@ -3460,6 +3553,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       if (!state.exerciseGoals) state.exerciseGoals = { mins: 45, cals: 400 };
       if (!state.customGoals) state.customGoals = {};
       if (!state.unlockedBadges) state.unlockedBadges = [];
+      if (!Array.isArray(state.beatyWinDays)) state.beatyWinDays = [];
 
       state.travelBuckets = (state.travelBuckets || []).map(b => ({
         ...b,
@@ -3477,6 +3571,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       }
 
       checkDailyMidnightResets();
+      updateBeatyDailyWin();
       setupPWAAndHomeScreenIcon();
       setupEventListeners();
       initChart();
@@ -3492,6 +3587,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
     function saveState() {
       rememberDailyLogs();
+      updateBeatyDailyWin();
       ensureFinanceBackupIds();
       ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
@@ -5953,6 +6049,7 @@ Return ONLY valid JSON:
     // MASTER UI RENDER
     // =========================================================
     function updateUI() {
+      renderBeatyDay();
       renderHabitStreaks();
       document.getElementById('user-level').textContent = state.level;
       const maxXP = state.level * 100;
