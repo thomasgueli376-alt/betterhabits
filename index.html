@@ -2793,9 +2793,9 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         getProgress: (s) => Object.values(s.budgetWeekResults || {}).filter(Boolean).length,
         formatVal: (v) => `${v} ${v === 1 ? 'week' : 'weeks'}`,
         tiers: [
-          { id: 'budget_week_1', name: 'Budget Keeper', desc: 'Finish 1 week within your spending limit', target: 1, xpReward: 100 },
-          { id: 'budget_week_4', name: 'Steady Spender', desc: 'Finish 4 weeks within your spending limit', target: 4, xpReward: 250 },
-          { id: 'budget_week_12', name: 'Budget Champion', desc: 'Finish 12 weeks within your spending limit', target: 12, xpReward: 500 }
+          { id: 'budget_week_1', name: 'Budget Keeper', desc: 'Finish 1 week with all spending buckets at $0 or above', target: 1, xpReward: 100 },
+          { id: 'budget_week_4', name: 'Steady Spender', desc: 'Finish 4 weeks with all spending buckets at $0 or above', target: 4, xpReward: 250 },
+          { id: 'budget_week_12', name: 'Budget Champion', desc: 'Finish 12 weeks with all spending buckets at $0 or above', target: 12, xpReward: 500 }
         ]
       },
       {
