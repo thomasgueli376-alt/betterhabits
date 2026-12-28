@@ -2194,6 +2194,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         ensureMealBackupIds();
         checkDailyMidnightResets();
         updateBeatyDailyWin();
+        lockBeatyHeartIfReady();
         localStorage.setItem('good_habits_state', JSON.stringify(state));
         updateUI();
         window.beatyCloudReadyUser = currentUser?.id;
@@ -2651,8 +2652,8 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       const complete = checklist.filter(item => item.done).length;
       document.getElementById('beaty-day-count').textContent = `${complete} / ${checklist.length}`;
       document.getElementById('beaty-day-progress').textContent = complete >= 3
-        ? 'A day toward a new look for Beaty!'
-        : `${3 - complete} more ${3 - complete === 1 ? 'habit' : 'habits'} for a day toward Beaty's next look`;
+        ? 'Heart streak eligible · a day toward Beaty’s next look!'
+        : `${3 - complete} more ${3 - complete === 1 ? 'habit' : 'habits'} to unlock a full heart and a day toward Beaty’s next look`;
       document.getElementById('beaty-day-checklist').innerHTML = checklist.map(item =>
         `<button type="button" onclick="switchTab('${item.tab}')" class="text-left rounded-xl border px-3 py-2 text-xs font-bold ${item.done ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-600'}"><span aria-hidden="true">${item.done ? '✓' : item.icon}</span> ${item.label}</button>`
       ).join('');
@@ -3289,9 +3290,22 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
       `;
     }
 
+    function lockBeatyHeartIfReady() {
+      if (state.dailyHeartFull || state.dailyHeartFill < 100 || beatyDailyChecklist().filter(item => item.done).length < 3) return;
+      state.dailyHeartFull = true;
+      state.streak = (state.streak || 0) + 1;
+      evaluateBadges(true);
+      triggerMascotPopup(
+        `🔥 ${state.streak}-DAY STREAK LOCKED IN!`,
+        `Beaty's heart hit 100% with three daily habits! Your streak is secured at ${state.streak} day${state.streak === 1 ? '' : 's'}!`
+      );
+    }
+
     function adjustBeatyHeart(delta, reason = "", tempMood = null) {
       const prevFill = state.dailyHeartFill || 0;
-      state.dailyHeartFill = Math.max(0, Math.min(100, prevFill + delta));
+      const habitsComplete = beatyDailyChecklist().filter(item => item.done).length >= 3;
+      const limit = state.dailyHeartFull || habitsComplete ? 100 : 99;
+      state.dailyHeartFill = Math.max(0, Math.min(limit, prevFill + delta));
 
       if (tempMood) {
         state.tempBeatyReaction = tempMood;
@@ -3301,21 +3315,14 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         }, 4500);
       }
 
-      if (delta > 0) {
-        showToast(`❤️ Beaty Heart +${delta}% (${state.dailyHeartFill}%)`, 'success');
-      } else if (delta < 0) {
-        showToast(`💔 Beaty Heart ${delta}% (${state.dailyHeartFill}%)`, 'danger');
+      const applied = state.dailyHeartFill - prevFill;
+      if (applied > 0) {
+        showToast(`❤️ Beaty Heart +${applied}% (${state.dailyHeartFill}%)`, 'success');
+      } else if (applied < 0) {
+        showToast(`💔 Beaty Heart ${applied}% (${state.dailyHeartFill}%)`, 'danger');
       }
 
-      if (!state.dailyHeartFull && state.dailyHeartFill >= 100) {
-        state.dailyHeartFull = true;
-        state.streak = (state.streak || 0) + 1;
-        evaluateBadges(true);
-        triggerMascotPopup(
-          `🔥 ${state.streak}-DAY STREAK LOCKED IN!`,
-          `Beaty's heart hit 100% today! Your daily habit streak is officially secured at ${state.streak} day${state.streak === 1 ? '' : 's'}!`
-        );
-      }
+      lockBeatyHeartIfReady();
     }
 
     function renderBeatyMascotUI() {
@@ -3333,7 +3340,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         overrideMood = 'worried';
       }
 
-      if (fillPct >= 100) {
+      if (state.dailyHeartFull) {
         moodTitle = "Beaty • 100% Supercharged! 👑";
         adviceMsg = `"UNSTOPPABLE! My heart is 100% full and your ${state.streak}-day streak is locked in! Keep stacking bonus XP!"`;
       } else if (calRatio >= 1.0) {
@@ -3341,7 +3348,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
         adviceMsg = `"Whoa! We went over our ${limit} kcal target (${consumed} kcal), which drained my heart! Drink water or take a brisk walk to recover!"`;
       } else if (fillPct >= 80) {
         moodTitle = "Beaty • Almost Full! ✨";
-        adviceMsg = `"SO CLOSE! We're at ${fillPct}% heart fill—just one more good habit (water, task, or workout) to lock in today's streak!"`;
+        adviceMsg = `"SO CLOSE! We're at ${fillPct}% heart fill. Complete three daily habits and reach 100% to lock today's streak!"`;
       } else if (fillPct >= 50) {
         moodTitle = "Beaty • Pumping Strong! 💪";
         adviceMsg = `"Great rhythm! My heart is ${fillPct}% full. Keep hitting your water, meals, and tasks to reach 100% before midnight!"`;
@@ -3401,11 +3408,14 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
       const streakStatusBadge = document.getElementById('beaty-streak-status-badge');
       if (streakStatusBadge) {
-        if (state.dailyHeartFull || fillPct >= 100) {
+        if (state.dailyHeartFull) {
           streakStatusBadge.textContent = `🔥 Streak Locked (${state.streak}d)`;
           streakStatusBadge.className = "text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200";
         } else {
-          streakStatusBadge.textContent = `❤️ ${100 - fillPct}% more to lock streak`;
+          const habitsNeeded = Math.max(0, 3 - beatyDailyChecklist().filter(item => item.done).length);
+          streakStatusBadge.textContent = habitsNeeded
+            ? `❤️ ${habitsNeeded} more ${habitsNeeded === 1 ? 'habit' : 'habits'} to lock streak`
+            : `❤️ ${100 - fillPct}% more to lock streak`;
           streakStatusBadge.className = "text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-700 border border-rose-200";
         }
       }
@@ -3445,7 +3455,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     }
     function coachForTab(tab) {
       const fill = state.dailyHeartFill || 0;
-      if (fill >= 100) return showBeatyCoach('Okay, superstar. Heart at 100%! I am extremely proud of you. 👑', 'crown');
+      if (state.dailyHeartFull) return showBeatyCoach('Okay, superstar. Heart at 100%! I am extremely proud of you. 👑', 'crown');
       const lines = beatyCoachLines[tab] || beatyCoachLines.dashboard;
       const message = lines[beatyCoachVisitCount % lines.length];
       showBeatyCoach(message, fill < 25 ? 'worried' : 'happy');
@@ -3623,6 +3633,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
 
       checkDailyMidnightResets();
       updateBeatyDailyWin();
+      lockBeatyHeartIfReady();
       setupPWAAndHomeScreenIcon();
       setupEventListeners();
       initChart();
@@ -3639,6 +3650,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     function saveState() {
       rememberDailyLogs();
       updateBeatyDailyWin();
+      lockBeatyHeartIfReady();
       ensureFinanceBackupIds();
       ensureMealBackupIds();
       localStorage.setItem('good_habits_state', JSON.stringify(state));
@@ -3653,7 +3665,7 @@ footer .nav-btn.active{background:var(--festive-primary)!important;color:white!i
     // --- ONBOARDING TOUR LOGIC ---
     let tourStep = 0;
     const tourContent = [
-      { title: "Meet Beaty & Fill His Heart! ❤️", desc: "Beaty is your interactive companion! Every healthy habit pumps up Beaty's heart (+20% to +25%). Reach 100% heart fill each day to lock in your streak!" },
+      { title: "Meet Beaty & Fill His Heart! ❤️", desc: "Beaty is your interactive companion! Every healthy habit pumps up Beaty's heart (+20% to +25%). Reach 100% and complete three daily habits to lock in your streak!" },
       { title: "💬 Talk to Beaty", desc: "Ask Beaty about calories, workouts, and habits in the Talk to Beaty tab, then enter your logs manually." },
       { title: "🏦 Footer Food, Exercise & Expense Banks", desc: "Every meal, workout, and expense you log automatically saves into your Footer Banks at the bottom of the screen for 1-click re-logging!" },
       { title: "🏆 Progressive Evolving Badges", desc: "Unlock milestone badges like $10k → $100k → $500k → $1M Net Worth! Each unlocked tier automatically evolves into the next challenge." }
